@@ -2,19 +2,19 @@
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or https://opensource.org/license/mit/.
 
-# ML-DSA-44 (FIPS 204), vendored from PQClean. See mldsa44/README.md.
-add_library(mldsa44 STATIC EXCLUDE_FROM_ALL
-  mldsa44/fips202.c
-  mldsa44/ntt.c
-  mldsa44/packing.c
-  mldsa44/poly.c
-  mldsa44/polyvec.c
-  mldsa44/reduce.c
-  mldsa44/rounding.c
-  mldsa44/sign.c
-  mldsa44/symmetric-shake.c
+# ML-DSA-65 (FIPS 204), vendored from PQClean. See mldsa65/README.md.
+add_library(mldsa65 STATIC EXCLUDE_FROM_ALL
+  mldsa65/fips202.c
+  mldsa65/ntt.c
+  mldsa65/packing.c
+  mldsa65/poly.c
+  mldsa65/polyvec.c
+  mldsa65/reduce.c
+  mldsa65/rounding.c
+  mldsa65/sign.c
+  mldsa65/symmetric-shake.c
 )
-set_target_properties(mldsa44 PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+set_target_properties(mldsa65 PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
 
 add_library(bitcoin_crypto STATIC EXCLUDE_FROM_ALL
   $<$<NOT:$<STREQUAL:${CMAKE_SYSTEM_NAME},Generic>>:aes.cpp>
@@ -24,7 +24,7 @@ add_library(bitcoin_crypto STATIC EXCLUDE_FROM_ALL
   hkdf_sha256_32.cpp
   hmac_sha256.cpp
   hmac_sha512.cpp
-  mldsa44.cpp
+  mldsa65.cpp
   muhash.cpp
   poly1305.cpp
   ripemd160.cpp
@@ -41,7 +41,7 @@ add_library(bitcoin_crypto STATIC EXCLUDE_FROM_ALL
 target_link_libraries(bitcoin_crypto
   PRIVATE
     core_interface
-    mldsa44
+    mldsa65
 )
 
 if(HAVE_SSE41)

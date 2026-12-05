@@ -147,7 +147,7 @@ enum class script_verify_flag_name : uint8_t {
     // Making unknown public key versions (in BIP 342 scripts) non-standard
     SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_PUBKEYTYPE,
 
-    // BTCQ: ML-DSA-44 key spends of witness v2 32-byte programs (P2MLDSA)
+    // BTCQ: ML-DSA-65 key spends of witness v2 32-byte programs (P2MLDSA)
     //
     SCRIPT_VERIFY_MLDSA,
 
@@ -209,7 +209,7 @@ enum class SigVersion
     WITNESS_V0 = 1,  //!< Witness v0 (P2WPKH and P2WSH); see BIP 141
     TAPROOT = 2,     //!< Witness v1 with 32-byte program, not BIP16 P2SH-wrapped, key path spending; see BIP 341
     TAPSCRIPT = 3,   //!< Witness v1 with 32-byte program, not BIP16 P2SH-wrapped, script path spending, leaf version 0xc0; see BIP 342
-    MLDSA = 4,       //!< BTCQ: witness v2 with 32-byte program (SHA256 of an ML-DSA-44 public key), not BIP16 P2SH-wrapped
+    MLDSA = 4,       //!< BTCQ: witness v2 with 32-byte program (SHA256 of an ML-DSA-65 public key), not BIP16 P2SH-wrapped
 };
 
 struct ScriptExecutionData
@@ -255,7 +255,7 @@ inline constexpr size_t TAPROOT_CONTROL_MAX_SIZE = TAPROOT_CONTROL_BASE_SIZE + T
 extern const HashWriter HASHER_TAPSIGHASH; //!< Hasher with tag "TapSighash" pre-fed to it.
 extern const HashWriter HASHER_MLDSASIGHASH; //!< Hasher with tag "BTCQ/MLDSASighash" pre-fed to it.
 
-/** Size of a witness v2 (P2MLDSA) program: SHA256 of the ML-DSA-44 public key. */
+/** Size of a witness v2 (P2MLDSA) program: SHA256 of the ML-DSA-65 public key. */
 static constexpr size_t WITNESS_V2_MLDSA_SIZE = 32;
 /** ML-DSA context string (FIPS 204) for P2MLDSA signatures. Binds every signature to this use. */
 static constexpr std::string_view MLDSA_SIGNATURE_CONTEXT{"BTCQ/P2MLDSA/v0"};

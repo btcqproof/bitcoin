@@ -2273,7 +2273,7 @@ script_verify_flags GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
         flags = it->second;
     }
 
-    // BTCQ: P2MLDSA (witness v2 ML-DSA-44 spends) is enforced from the genesis block.
+    // BTCQ: P2MLDSA (witness v2 ML-DSA-65 spends) is enforced from the genesis block.
     flags |= SCRIPT_VERIFY_MLDSA;
 
     // Enforce the DERSIG (BIP66) rule

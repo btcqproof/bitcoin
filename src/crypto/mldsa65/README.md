@@ -1,14 +1,14 @@
-# ML-DSA-44 (vendored)
+# ML-DSA-65 (vendored)
 
-This directory holds the ML-DSA-44 signature scheme (NIST FIPS 204, security category 2),
+This directory holds the ML-DSA-65 signature scheme (NIST FIPS 204, security category 3),
 copied from the `clean` (portable C) implementation in [PQClean](https://github.com/PQClean/PQClean):
 
-- Source: `crypto_sign/ml-dsa-44/clean/` and `common/fips202.{c,h}`
+- Source: `crypto_sign/ml-dsa-65/clean/` and `common/fips202.{c,h}`
 - PQClean commit: see `.pqclean-commit`
 - Upstream: pq-crystals/dilithium, as packaged by PQClean
 - License: public domain (CC0), see `LICENSE`. Keccak/FIPS 202 code: public domain.
 
-Use it through the C++ wrapper in `src/crypto/mldsa44.h`. Do not call these files directly.
+Use it through the C++ wrapper in `src/crypto/mldsa65.h`. Do not call these files directly.
 
 ## Changes made for BTCQ
 
@@ -29,4 +29,4 @@ No other file is modified.
 
 1. Copy the same files from a newer PQClean commit.
 2. Apply the changes in the table again.
-3. Run `test_bitcoin --run_test=mldsa44_tests`.
+3. Run `test_bitcoin --run_test=mldsa65_tests`.

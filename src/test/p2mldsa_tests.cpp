@@ -4,7 +4,7 @@
 
 #include <addresstype.h>
 #include <consensus/amount.h>
-#include <crypto/mldsa44.h>
+#include <crypto/mldsa65.h>
 #include <crypto/sha256.h>
 #include <primitives/transaction.h>
 #include <script/interpreter.h>
@@ -29,14 +29,14 @@ using Bytes = std::vector<unsigned char>;
 const script_verify_flags FLAGS{SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_WITNESS | SCRIPT_VERIFY_TAPROOT | SCRIPT_VERIFY_MLDSA};
 
 struct MLDSAKey {
-    std::array<uint8_t, mldsa44::PUBKEY_SIZE> pk;
-    std::array<uint8_t, mldsa44::SECKEY_SIZE> sk;
+    std::array<uint8_t, mldsa65::PUBKEY_SIZE> pk;
+    std::array<uint8_t, mldsa65::SECKEY_SIZE> sk;
 
     explicit MLDSAKey(FastRandomContext& rng)
     {
-        std::array<uint8_t, mldsa44::SEED_SIZE> seed;
+        std::array<uint8_t, mldsa65::SEED_SIZE> seed;
         for (auto& b : seed) b = rng.randbits(8);
-        mldsa44::KeyGen(seed, pk, sk);
+        mldsa65::KeyGen(seed, pk, sk);
     }
 
     CScript ScriptPubKey() const
@@ -48,11 +48,11 @@ struct MLDSAKey {
 
     Bytes Sign(const uint256& sighash, FastRandomContext& rng, std::string_view context = MLDSA_SIGNATURE_CONTEXT) const
     {
-        std::array<uint8_t, mldsa44::RND_SIZE> rnd;
+        std::array<uint8_t, mldsa65::RND_SIZE> rnd;
         for (auto& b : rnd) b = rng.randbits(8);
-        std::array<uint8_t, mldsa44::SIGNATURE_SIZE> sig;
+        std::array<uint8_t, mldsa65::SIGNATURE_SIZE> sig;
         const std::span<const uint8_t> ctx{reinterpret_cast<const uint8_t*>(context.data()), context.size()};
-        BOOST_REQUIRE(mldsa44::Sign(sig, sighash, ctx, sk, rnd));
+        BOOST_REQUIRE(mldsa65::Sign(sig, sighash, ctx, sk, rnd));
         return {sig.begin(), sig.end()};
     }
 };

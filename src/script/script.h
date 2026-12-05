@@ -549,7 +549,7 @@ public:
 
     bool IsPayToTaproot() const;
 
-    /** BTCQ: OP_2 <32-byte SHA256 of an ML-DSA-44 public key> (P2MLDSA). */
+    /** BTCQ: OP_2 <32-byte SHA256 of an ML-DSA-65 public key> (P2MLDSA). */
     bool IsPayToMLDSA() const;
 
     /**

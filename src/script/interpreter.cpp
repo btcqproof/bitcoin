@@ -5,7 +5,7 @@
 
 #include <script/interpreter.h>
 
-#include <crypto/mldsa44.h>
+#include <crypto/mldsa65.h>
 #include <crypto/ripemd160.h>
 #include <crypto/sha1.h>
 #include <crypto/sha256.h>
@@ -1764,20 +1764,20 @@ template <class T>
 bool GenericTransactionSignatureChecker<T>::VerifyMLDSASignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, const uint256& sighash) const
 {
     const std::span<const uint8_t> ctx{reinterpret_cast<const uint8_t*>(MLDSA_SIGNATURE_CONTEXT.data()), MLDSA_SIGNATURE_CONTEXT.size()};
-    return mldsa44::Verify(sig, sighash, ctx, pubkey);
+    return mldsa65::Verify(sig, sighash, ctx, pubkey);
 }
 
 template <class T>
 bool GenericTransactionSignatureChecker<T>::CheckMLDSASignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, ScriptExecutionData& execdata, ScriptError* serror) const
 {
     // The caller (VerifyWitnessProgram) has checked the public key size and its hash.
-    assert(pubkey.size() == mldsa44::PUBKEY_SIZE);
+    assert(pubkey.size() == mldsa65::PUBKEY_SIZE);
     // A signature is 2420 bytes, optionally followed by one sighash type byte (as in BIP341).
-    if (sig.size() != mldsa44::SIGNATURE_SIZE && sig.size() != mldsa44::SIGNATURE_SIZE + 1) {
+    if (sig.size() != mldsa65::SIGNATURE_SIZE && sig.size() != mldsa65::SIGNATURE_SIZE + 1) {
         return set_error(serror, SCRIPT_ERR_MLDSA_SIG_SIZE);
     }
     uint8_t hashtype = SIGHASH_DEFAULT;
-    if (sig.size() == mldsa44::SIGNATURE_SIZE + 1) {
+    if (sig.size() == mldsa65::SIGNATURE_SIZE + 1) {
         hashtype = SpanPopBack(sig);
         if (hashtype == SIGHASH_DEFAULT) return set_error(serror, SCRIPT_ERR_MLDSA_SIG_HASHTYPE);
     }
@@ -2037,12 +2037,12 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
             return set_success(serror);
         }
     } else if (witversion == 2 && program.size() == WITNESS_V2_MLDSA_SIZE && !is_p2sh) {
-        // BTCQ P2MLDSA: 32-byte non-P2SH witness v2 program (which encodes SHA256(ML-DSA-44 public key)).
+        // BTCQ P2MLDSA: 32-byte non-P2SH witness v2 program (which encodes SHA256(ML-DSA-65 public key)).
         // Witness: <signature[+sighash type]> <public key>. There is no script path and no annex.
         if (!(flags & SCRIPT_VERIFY_MLDSA)) return set_success(serror);
         if (stack.size() != 2) return set_error(serror, SCRIPT_ERR_MLDSA_WITNESS_SIZE);
         const valtype& pubkey = stack[1];
-        if (pubkey.size() != mldsa44::PUBKEY_SIZE) return set_error(serror, SCRIPT_ERR_MLDSA_PUBKEY_SIZE);
+        if (pubkey.size() != mldsa65::PUBKEY_SIZE) return set_error(serror, SCRIPT_ERR_MLDSA_PUBKEY_SIZE);
         uint256 pubkey_hash;
         CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(pubkey_hash.begin());
         if (memcmp(pubkey_hash.begin(), program.data(), WITNESS_V2_MLDSA_SIZE)) {

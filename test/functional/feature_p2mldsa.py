@@ -2,10 +2,10 @@
 # Copyright (c) 2026 The BTCQ developers
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or http://www.opensource.org/licenses/mit-license.php.
-"""Test P2MLDSA (witness v2, ML-DSA-44) outputs end to end.
+"""Test P2MLDSA (witness v2, ML-DSA-65) outputs end to end.
 
 Mines coinbase rewards to a P2MLDSA address, spends one of them with an
-ML-DSA-44 signature made by an independent implementation (dilithium-py),
+ML-DSA-65 signature made by an independent implementation (dilithium-py),
 and checks that bad signatures are rejected. See doc/btcq/p2mldsa.md.
 
 Needs the dilithium-py package (pip install dilithium-py); skipped without it.
@@ -35,8 +35,8 @@ from test_framework.util import assert_equal, assert_raises_rpc_error
 
 MLDSA_CONTEXT = b"BTCQ/P2MLDSA/v0"
 MLDSA_SIGHASH_TAG = "BTCQ/MLDSASighash"
-PUBKEY_SIZE = 1312
-SIG_SIZE = 2420
+PUBKEY_SIZE = 1952
+SIG_SIZE = 3309
 
 
 class P2MLDSATest(BitcoinTestFramework):
@@ -51,12 +51,12 @@ class P2MLDSATest(BitcoinTestFramework):
             raise SkipTest("dilithium-py is not installed")
 
     def run_test(self):
-        from dilithium_py.ml_dsa import ML_DSA_44
-        self.mldsa = ML_DSA_44
+        from dilithium_py.ml_dsa import ML_DSA_65
+        self.mldsa = ML_DSA_65
         node = self.nodes[0]
 
-        self.log.info("Make an ML-DSA-44 key and its P2MLDSA address")
-        self.pk, self.sk = ML_DSA_44._keygen_internal(hashlib.sha256(b"btcq p2mldsa functional test").digest())
+        self.log.info("Make an ML-DSA-65 key and its P2MLDSA address")
+        self.pk, self.sk = ML_DSA_65._keygen_internal(hashlib.sha256(b"btcq p2mldsa functional test").digest())
         assert_equal(len(self.pk), PUBKEY_SIZE)
         program = hashlib.sha256(self.pk).digest()
         self.spk = CScript([OP_2, program])
@@ -89,7 +89,7 @@ class P2MLDSATest(BitcoinTestFramework):
         self.check_rejected(self.tampered(tx, lambda s: [s[0] + b"\x00", s[1]]), "Invalid ML-DSA signature hash type")
         self.check_rejected(self.tampered(tx, lambda s: [s[0], s[1][:-1]]), "Invalid ML-DSA public key size")
         self.check_rejected(self.tampered(tx, lambda s: [s[0]]), "P2MLDSA witness must have exactly two items")
-        other_pk, _ = ML_DSA_44._keygen_internal(b"\x07" * 32)
+        other_pk, _ = ML_DSA_65._keygen_internal(b"\x07" * 32)
         self.check_rejected(self.tampered(tx, lambda s: [s[0], other_pk]), "Witness program hash mismatch")
         wrong_ctx = self.spending_tx()
         self.sign(wrong_ctx, SIGHASH_DEFAULT, context=b"BTCQ/other")

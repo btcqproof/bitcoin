@@ -335,6 +335,8 @@ std::vector<std::pair<int, bool>> VersionBitsCache::CheckUnknownActivations(cons
     LOCK(m_mutex);
     std::vector<std::pair<int, bool>> result;
     for (int bit = 0; bit < VERSIONBITS_NUM_BITS; ++bit) {
+        // BTCQ: this bit marks merge-mined blocks, it is not a soft-fork signal.
+        if ((int32_t{1} << bit) == CBlockHeader::VERSION_AUXPOW) continue;
         WarningBitsConditionChecker checker(chainparams, m_caches, bit);
         ThresholdState state = checker.GetStateFor(pindex, m_warning_caches.at(bit));
         if (state == ACTIVE || state == LOCKED_IN) {

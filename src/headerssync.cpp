@@ -12,7 +12,9 @@
 
 // Our memory analysis in headerssync-params.py assumes this many bytes for a
 // CompressedHeader (we should re-calculate parameters if we compress further).
-static_assert(sizeof(CompressedHeader) == 48);
+// BTCQ: 48 bytes plus a shared_ptr to the AuxPoW of merge-mined headers (up to MAX_AUXPOW_SIZE
+// more on the heap for each of them in the redownload buffer).
+static_assert(sizeof(CompressedHeader) == 48 + sizeof(std::shared_ptr<CAuxPow>));
 
 HeadersSyncState::HeadersSyncState(NodeId id,
                                    const Consensus::Params& consensus_params,

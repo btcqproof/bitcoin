@@ -8,6 +8,7 @@
 
 #include <consensus/amount.h>
 #include <net.h>
+#include <pow.h>
 #include <node/txorphanage.h>
 #include <node/types.h>
 #include <private_broadcast.h>
@@ -51,6 +52,8 @@ inline constexpr unsigned int MAX_CMPCTBLOCKS_INFLIGHT_PER_BLOCK = 3;
 /** Number of headers sent in one getheaders result. We rely on the assumption that if a peer sends
  *  less than this number, we reached its tip. Changing this value is a protocol upgrade. */
 inline constexpr unsigned int MAX_HEADERS_RESULTS = 2000;
+// BTCQ: a full headers message of merge-mined headers must fit in one P2P message.
+static_assert(MAX_HEADERS_RESULTS * (80 + 1 + 9 + MAX_AUXPOW_SIZE) + 9 <= MAX_PROTOCOL_MESSAGE_LENGTH);
 /** The compactblocks version we support. See BIP 152. */
 inline constexpr uint64_t CMPCTBLOCKS_VERSION{2};
 

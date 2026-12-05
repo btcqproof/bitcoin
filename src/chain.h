@@ -142,6 +142,9 @@ public:
     uint32_t nTime{0};
     uint32_t nBits{0};
     uint32_t nNonce{0};
+    //! BTCQ: merged-mining proof of a merge-mined block (stored in the block index, so headers
+    //! can be served and checked without reading the block)
+    std::shared_ptr<CAuxPow> auxpow;
 
     //! (memory only) Sequential id assigned to distinguish order in which blocks are received.
     //! Initialized to SEQ_ID_INIT_FROM_DISK{1} when loading blocks from disk, except for blocks
@@ -156,7 +159,8 @@ public:
           hashMerkleRoot{block.hashMerkleRoot},
           nTime{block.nTime},
           nBits{block.nBits},
-          nNonce{block.nNonce}
+          nNonce{block.nNonce},
+          auxpow{block.auxpow}
     {
     }
 
@@ -192,6 +196,7 @@ public:
         block.nTime = nTime;
         block.nBits = nBits;
         block.nNonce = nNonce;
+        block.auxpow = auxpow;
         return block;
     }
 
@@ -357,6 +362,14 @@ public:
         READWRITE(obj.nTime);
         READWRITE(obj.nBits);
         READWRITE(obj.nNonce);
+        // BTCQ: merged-mining proof
+        if (obj.nVersion & CBlockHeader::VERSION_AUXPOW) {
+            SER_READ(obj, obj.auxpow = std::make_shared<CAuxPow>());
+            if (!obj.auxpow) throw std::ios_base::failure("AuxPoW flag set without AuxPoW data");
+            READWRITE(*obj.auxpow);
+        } else {
+            SER_READ(obj, obj.auxpow.reset());
+        }
     }
 
     uint256 ConstructBlockHash() const

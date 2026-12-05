@@ -7,7 +7,11 @@
 
 #include <arith_uint256.h>
 #include <chain.h>
+#include <crypto/common.h>
+#include <hash.h>
 #include <primitives/block.h>
+#include <script/script.h>
+#include <serialize.h>
 #include <uint256.h>
 #include <util/check.h>
 
@@ -248,5 +252,114 @@ bool CheckProofOfWorkImpl(uint256 hash, unsigned int nBits, const Consensus::Par
     if (UintToArith256(hash) > bnTarget)
         return false;
 
+    return true;
+}
+
+uint256 CheckMerkleBranch(uint256 hash, const std::vector<uint256>& branch, int index)
+{
+    if (index == -1) return uint256{};
+    for (const uint256& other : branch) {
+        hash = (index & 1) ? Hash(other, hash) : Hash(hash, other);
+        index >>= 1;
+    }
+    return hash;
+}
+
+int GetExpectedAuxpowIndex(uint32_t nonce, int32_t chain_id, unsigned h)
+{
+    // Same pseudo-random choice as Namecoin, so a parent block can commit to several chains.
+    uint32_t rand{nonce};
+    rand = rand * 1103515245 + 12345;
+    rand += uint32_t(chain_id);
+    rand = rand * 1103515245 + 12345;
+    return rand % (uint32_t{1} << h);
+}
+
+bool CheckAuxPow(const CAuxPow& auxpow, const uint256& aux_block_hash, int32_t chain_id, std::string& error)
+{
+    if (!auxpow.coinbaseTx || auxpow.coinbaseTx->vin.empty()) {
+        error = "auxpow-no-coinbase";
+        return false;
+    }
+    if (auxpow.nIndex != 0) {
+        error = "auxpow-not-coinbase";
+        return false;
+    }
+    if (auxpow.vChainMerkleBranch.size() > 30) {
+        error = "auxpow-chain-branch-too-long";
+        return false;
+    }
+    if (auxpow.vMerkleBranch.size() > 30) {
+        error = "auxpow-branch-too-long";
+        return false;
+    }
+    // The coinbase must be in the parent block.
+    if (CheckMerkleBranch(auxpow.coinbaseTx->GetHash().ToUint256(), auxpow.vMerkleBranch, auxpow.nIndex) != auxpow.parentBlock.hashMerkleRoot) {
+        error = "auxpow-bad-merkle-root";
+        return false;
+    }
+    // The merged-mining root (in reversed byte order, as in Namecoin) must be in the coinbase script.
+    const uint256 root{CheckMerkleBranch(aux_block_hash, auxpow.vChainMerkleBranch, auxpow.nChainIndex)};
+    std::vector<unsigned char> root_bytes(root.begin(), root.end());
+    std::reverse(root_bytes.begin(), root_bytes.end());
+
+    const CScript& script{auxpow.coinbaseTx->vin[0].scriptSig};
+    const auto header_begin{std::begin(MERGED_MINING_HEADER)}, header_end{std::end(MERGED_MINING_HEADER)};
+    const auto pc_head{std::search(script.begin(), script.end(), header_begin, header_end)};
+    auto pc{std::search(script.begin(), script.end(), root_bytes.begin(), root_bytes.end())};
+    if (pc == script.end()) {
+        error = "auxpow-missing-root";
+        return false;
+    }
+    if (pc_head != script.end()) {
+        // Only one merged-mining header, right before the root.
+        if (std::search(pc_head + 1, script.end(), header_begin, header_end) != script.end()) {
+            error = "auxpow-multiple-headers";
+            return false;
+        }
+        if (pc_head + sizeof(MERGED_MINING_HEADER) != pc) {
+            error = "auxpow-header-not-before-root";
+            return false;
+        }
+    } else if (pc - script.begin() > 20) {
+        // Without the header, the root must start in the first 20 bytes (legacy format).
+        error = "auxpow-root-too-late";
+        return false;
+    }
+    pc += root_bytes.size();
+    if (script.end() - pc < 8) {
+        error = "auxpow-missing-size-nonce";
+        return false;
+    }
+    const uint32_t size{ReadLE32(&*pc)};
+    const unsigned merkle_height{unsigned(auxpow.vChainMerkleBranch.size())};
+    if (size != (uint32_t{1} << merkle_height)) {
+        error = "auxpow-bad-tree-size";
+        return false;
+    }
+    const uint32_t nonce{ReadLE32(&*(pc + 4))};
+    if (auxpow.nChainIndex != GetExpectedAuxpowIndex(nonce, chain_id, merkle_height)) {
+        error = "auxpow-wrong-chain-index";
+        return false;
+    }
+    return true;
+}
+
+bool CheckBlockProofOfWork(const CBlockHeader& block, const Consensus::Params& params, std::string* reason)
+{
+    const auto fail{[&](const char* r) { if (reason) *reason = r; return false; }};
+    if (!block.IsAuxpow()) {
+        if (block.auxpow) return fail("auxpow-without-flag");
+        if (!CheckProofOfWork(block.GetHash(), block.nBits, params)) return fail("high-hash");
+        return true;
+    }
+    if (!block.auxpow) return fail("auxpow-missing");
+    if (GetSerializeSize(*block.auxpow) > MAX_AUXPOW_SIZE) return fail("auxpow-too-large");
+    std::string error;
+    if (!CheckAuxPow(*block.auxpow, block.GetHash(), params.auxpow_chain_id, error)) {
+        if (reason) *reason = error;
+        return false;
+    }
+    if (!CheckProofOfWork(block.auxpow->parentBlock.GetHash(), block.nBits, params)) return fail("high-hash");
     return true;
 }

@@ -51,8 +51,11 @@ Run `--selftest` to check that the script reproduces Bitcoin's own genesis block
      to 16,000,000 WU for the larger signatures.
      See [doc/btcq/p2mldsa.md](doc/btcq/p2mldsa.md).
    - Chain security: difficulty adjusts at every block (ASERT) and nodes refuse reorganizations
-     deeper than 100 blocks once synced. See [doc/btcq/chain-security.md](doc/btcq/chain-security.md).
-   - To do: a signature cache, a decision on merged mining / mining algorithm, review.
+     deeper than 100 blocks once synced. Merged mining with Bitcoin (AuxPoW, Namecoin
+     format) lets Bitcoin pools mine BTCQ at no extra hash cost. See
+     [doc/btcq/chain-security.md](doc/btcq/chain-security.md) and
+     [doc/btcq/merged-mining.md](doc/btcq/merged-mining.md).
+   - To do: a signature cache, review.
 3. **Phase 3: public testnet** *(started)*: `-testnet4`, explorer, faucet, pool and seed node.
    See [doc/btcq/testnet.md](doc/btcq/testnet.md).
 4. **Phase 4: external security audit, then mainnet launch.**

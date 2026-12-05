@@ -11,9 +11,15 @@
 #include <memory>
 #include <sstream>
 
-uint256 CBlockHeader::GetHash() const
+uint256 CPureBlockHeader::GetHash() const
 {
     return (HashWriter{} << *this).GetHash();
+}
+
+uint256 CBlockHeader::GetHash() const
+{
+    // BTCQ: only the 80-byte header is hashed, never the AuxPoW.
+    return (HashWriter{} << nVersion << hashPrevBlock << hashMerkleRoot << nTime << nBits << nNonce).GetHash();
 }
 
 std::string CBlock::ToString() const

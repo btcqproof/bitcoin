@@ -1177,6 +1177,175 @@ static RPCMethod submitheader()
     };
 }
 
+namespace {
+/** BTCQ: block templates handed out by createauxblock, until the tip changes. */
+struct AuxMinerState {
+    Mutex mutex;
+    uint256 tip GUARDED_BY(mutex);
+    std::map<uint256, std::shared_ptr<CBlock>> blocks GUARDED_BY(mutex);
+    //! Last template for each coinbase script, and when it was made.
+    std::map<CScript, std::pair<uint256, int64_t>> by_script GUARDED_BY(mutex);
+};
+AuxMinerState g_aux_miner;
+} // namespace
+
+static RPCMethod createauxblock()
+{
+    return RPCMethod{
+        "createauxblock",
+        "Create a block to merge-mine (AuxPoW). Returns the block hash to commit to in the parent "
+        "coinbase. Compatible with Namecoin's createauxblock. See doc/btcq/merged-mining.md.\n",
+        {
+            {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "Address the block reward goes to (P2MLDSA on post-quantum-only chains)"},
+        },
+        RPCResult{
+            RPCResult::Type::OBJ, "", "",
+            {
+                {RPCResult::Type::STR_HEX, "hash", "hash of the block to commit to"},
+                {RPCResult::Type::NUM, "chainid", "merged-mining chain ID"},
+                {RPCResult::Type::STR_HEX, "previousblockhash", "hash of the previous block"},
+                {RPCResult::Type::STR_AMOUNT, "coinbasevalue", "value of the block reward and fees"},
+                {RPCResult::Type::STR_HEX, "bits", "compressed target"},
+                {RPCResult::Type::NUM, "height", "height of the block"},
+                {RPCResult::Type::STR_HEX, "target", "target, big-endian"},
+                {RPCResult::Type::STR_HEX, "_target", "target, little-endian (as Namecoin)"},
+            }},
+        RPCExamples{HelpExampleCli("createauxblock", "\"tbtcq1z...\"")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
+{
+    const CTxDestination dest{DecodeDestination(request.params[0].get_str())};
+    if (!IsValidDestination(dest)) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid address");
+    NodeContext& node{EnsureAnyNodeContext(request.context)};
+    Mining& miner{EnsureMining(node)};
+    ChainstateManager& chainman{EnsureChainman(node)};
+    const CScript script{GetScriptForDestination(dest)};
+    if (chainman.GetConsensus().pq_only_outputs) {
+        int version;
+        std::vector<unsigned char> program;
+        if (!script.IsWitnessProgram(version, program) || version != 2 || program.size() != 32) {
+            throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "The block reward must go to a P2MLDSA address on this network");
+        }
+    }
+    if (!miner.isTestChain() && miner.isInitialBlockDownload()) {
+        throw JSONRPCError(RPC_CLIENT_IN_INITIAL_DOWNLOAD, "Node is in initial block download");
+    }
+
+    const uint256 tip{WITH_LOCK(cs_main, return chainman.ActiveChain().Tip()->GetBlockHash())};
+    const int64_t now{GetTime()};
+    std::shared_ptr<CBlock> block;
+    {
+        LOCK(g_aux_miner.mutex);
+        if (g_aux_miner.tip != tip) {
+            g_aux_miner.tip = tip;
+            g_aux_miner.blocks.clear();
+            g_aux_miner.by_script.clear();
+        }
+        // Reuse a recent template, so that pools polling often get a stable hash.
+        auto it{g_aux_miner.by_script.find(script)};
+        if (it != g_aux_miner.by_script.end() && now - it->second.second < 30) {
+            block = g_aux_miner.blocks.at(it->second.first);
+        }
+    }
+    if (!block) {
+        std::unique_ptr<BlockTemplate> block_template{miner.createNewBlock(
+            {.block_reserved_weight = DEFAULT_BLOCK_RESERVED_WEIGHT + AUXPOW_RESERVED_WEIGHT,
+             .coinbase_output_script = script},
+            /*cooldown=*/false)};
+        CHECK_NONFATAL(block_template);
+        block = std::make_shared<CBlock>(block_template->getBlock());
+        // The version bit is part of the hash the parent block commits to; the AuxPoW itself is
+        // added by submitauxblock.
+        block->nVersion |= CBlockHeader::VERSION_AUXPOW;
+        block->nNonce = 0;
+        block->hashMerkleRoot = BlockMerkleRoot(*block);
+        LOCK(g_aux_miner.mutex);
+        if (g_aux_miner.tip == tip) {
+            g_aux_miner.blocks[block->GetHash()] = block;
+            g_aux_miner.by_script[script] = {block->GetHash(), now};
+        }
+    }
+
+    arith_uint256 target;
+    target.SetCompact(block->nBits);
+    const uint256 target_le{ArithToUint256(target)};
+    CAmount value{0};
+    for (const CTxOut& out : block->vtx[0]->vout) value += out.nValue;
+    const CBlockIndex* prev{WITH_LOCK(cs_main, return chainman.m_blockman.LookupBlockIndex(block->hashPrevBlock))};
+
+    UniValue result(UniValue::VOBJ);
+    result.pushKV("hash", block->GetHash().GetHex());
+    result.pushKV("chainid", chainman.GetConsensus().auxpow_chain_id);
+    result.pushKV("previousblockhash", block->hashPrevBlock.GetHex());
+    result.pushKV("coinbasevalue", ValueFromAmount(value));
+    result.pushKV("bits", strprintf("%08x", block->nBits));
+    result.pushKV("height", prev ? prev->nHeight + 1 : 0);
+    result.pushKV("target", target_le.GetHex());
+    result.pushKV("_target", HexStr(target_le));
+    return result;
+},
+    };
+}
+
+static RPCMethod submitauxblock()
+{
+    return RPCMethod{
+        "submitauxblock",
+        "Submit the merged-mining proof (AuxPoW) for a block from createauxblock. Compatible with "
+        "Namecoin's submitauxblock.\n",
+        {
+            {"hash", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "hash returned by createauxblock"},
+            {"auxpow", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "serialized AuxPoW, hex"},
+        },
+        RPCResult{RPCResult::Type::BOOL, "", "whether the block was accepted"},
+        RPCExamples{HelpExampleCli("submitauxblock", "\"hash\" \"auxpow\"")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
+{
+    const uint256 hash{ParseHashV(request.params[0], "hash")};
+    ChainstateManager& chainman{EnsureAnyChainman(request.context)};
+    const uint256 tip{WITH_LOCK(cs_main, return chainman.ActiveChain().Tip()->GetBlockHash())};
+    std::shared_ptr<CBlock> stored;
+    {
+        LOCK(g_aux_miner.mutex);
+        if (g_aux_miner.tip != tip) {
+            g_aux_miner.tip = tip;
+            g_aux_miner.blocks.clear();
+            g_aux_miner.by_script.clear();
+        }
+        auto it{g_aux_miner.blocks.find(hash)};
+        if (it == g_aux_miner.blocks.end()) throw JSONRPCError(RPC_INVALID_PARAMETER, "Block hash unknown (stale or not from createauxblock)");
+        stored = it->second;
+    }
+    auto auxpow{std::make_shared<CAuxPow>()};
+    try {
+        DataStream ss{ParseHexV(request.params[1], "auxpow")};
+        ss >> *auxpow;
+        if (!ss.empty()) throw std::ios_base::failure("extra data");
+    } catch (const std::exception& e) {
+        throw JSONRPCError(RPC_DESERIALIZATION_ERROR, std::string{"AuxPoW decode failed: "} + e.what());
+    }
+    auto block{std::make_shared<CBlock>(*stored)};
+    block->SetAuxpow(auxpow);
+    CHECK_NONFATAL(block->GetHash() == hash);
+
+    std::string reason;
+    if (!CheckBlockProofOfWork(*block, chainman.GetConsensus(), &reason)) {
+        LogInfo("submitauxblock: %s rejected: %s\n", hash.ToString(), reason);
+        return false;
+    }
+    bool new_block;
+    auto sc{std::make_shared<submitblock_StateCatcher>(hash)};
+    CHECK_NONFATAL(chainman.m_options.signals)->RegisterSharedValidationInterface(sc);
+    const bool accepted{chainman.ProcessNewBlock(block, /*force_processing=*/true, /*min_pow_checked=*/true, &new_block)};
+    CHECK_NONFATAL(chainman.m_options.signals)->UnregisterSharedValidationInterface(sc);
+    if (sc->found && !sc->state.IsValid()) {
+        LogInfo("submitauxblock: %s rejected: %s\n", hash.ToString(), sc->state.ToString());
+        return false;
+    }
+    return accepted;
+},
+    };
+}
+
 void RegisterMiningRPCCommands(CRPCTable& t)
 {
     static const CRPCCommand commands[]{
@@ -1187,6 +1356,8 @@ void RegisterMiningRPCCommands(CRPCTable& t)
         {"mining", &getblocktemplate},
         {"mining", &submitblock},
         {"mining", &submitheader},
+        {"mining", &createauxblock},
+        {"mining", &submitauxblock},
 
         {"hidden", &generatetoaddress},
         {"hidden", &generatetodescriptor},

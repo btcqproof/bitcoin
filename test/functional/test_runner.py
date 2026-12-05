@@ -107,6 +107,7 @@ BASE_SCRIPTS = [
     'feature_p2mldsa.py',
     'wallet_p2mldsa.py',
     'feature_maxreorgdepth.py',
+    'mining_auxpow.py',
     'feature_block.py',
     'mempool_ephemeral_dust.py',
     'wallet_conflicts.py',

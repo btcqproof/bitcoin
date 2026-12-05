@@ -26,6 +26,8 @@ struct CompressedHeader {
     uint32_t nTime{0};
     uint32_t nBits{0};
     uint32_t nNonce{0};
+    //! BTCQ: merged-mining proof, needed to check the header's proof of work again
+    std::shared_ptr<CAuxPow> auxpow;
 
     CompressedHeader()
     {
@@ -37,7 +39,8 @@ struct CompressedHeader {
           hashMerkleRoot{header.hashMerkleRoot},
           nTime{header.nTime},
           nBits{header.nBits},
-          nNonce{header.nNonce}
+          nNonce{header.nNonce},
+          auxpow{header.auxpow}
     {
     }
 
@@ -50,6 +53,7 @@ struct CompressedHeader {
         ret.nTime = nTime;
         ret.nBits = nBits;
         ret.nNonce = nNonce;
+        ret.auxpow = auxpow;
         return ret;
     };
 };

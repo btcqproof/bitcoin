@@ -129,6 +129,11 @@ struct Params {
     int64_t asert_half_life{0};
     /** BTCQ: target (compact) of the ASERT anchor, block 0. 0 means the genesis block's nBits. */
     uint32_t asert_anchor_bits{0};
+    /**
+     * BTCQ: merged-mining chain ID. It selects the slot of BTCQ in a parent block's
+     * merged-mining Merkle tree. Blocks may be mined directly or merge-mined (AuxPoW).
+     */
+    int32_t auxpow_chain_id{0x7333};
     int64_t nPowTargetSpacing;
     int64_t nPowTargetTimespan;
     std::chrono::seconds PowTargetSpacing() const

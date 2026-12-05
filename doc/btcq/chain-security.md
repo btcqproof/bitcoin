@@ -58,23 +58,18 @@ Refusing a reorganization of N blocks (more than -maxreorgdepth=100) to <hash>
 
 Test: `test/functional/feature_maxreorgdepth.py`.
 
-## 3. Merged mining with Bitcoin: not done, design decision needed
+## 3. Merged mining with Bitcoin (AuxPoW): done
 
-With merged mining (AuxPoW, as Namecoin, RSK and others use), a Bitcoin miner commits the
-hash of a BTCQ block in its Bitcoin coinbase; a BTCQ block is valid if the Bitcoin block
-header that commits to it has enough work for BTCQ's target. Bitcoin pools can then mine
-BTCQ at no extra cost, and an attacker has to compete with that share of Bitcoin's hash
-power.
+A Bitcoin miner commits the hash of a BTCQ block in its Bitcoin coinbase; the BTCQ block is
+valid if the Bitcoin block header that commits to it has enough work for BTCQ's target.
+Bitcoin pools can then mine BTCQ at no extra hash cost, and an attacker has to compete with
+that share of Bitcoin's hash power. Blocks can still be mined directly.
 
-What it needs:
+The format is Namecoin's, so existing merged-mining software works with
+`createauxblock` / `submitauxblock`. Details: [merged-mining.md](merged-mining.md).
 
-- An extended block header: the BTCQ header plus the parent Bitcoin coinbase, its Merkle
-  branch and the parent header. This changes block and header serialization, headers sync,
-  storage, mining RPCs (`createauxblock` / `submitauxblock`) and almost every test that
-  builds blocks.
-- Pools that actually run it. It only adds security if large Bitcoin pools take part.
-
-It is a hard fork of the block format: it must be decided before mainnet.
+It only adds security once large Bitcoin pools take part: they have to be approached
+before mainnet, with the public testnet as a working demonstration.
 
 ## 4. A different mining algorithm (for example RandomX): not done, conflicts with 3
 
@@ -91,14 +86,13 @@ DigiByte do): blocks can be mined with SHA-256d (merged-mined with Bitcoin) or w
 each algorithm with its own difficulty and a share of the blocks. It is the largest of
 these changes.
 
-Options to choose from before mainnet:
+Merged mining with Bitcoin was chosen, so BTCQ stays SHA-256d. The options that were weighed:
 
 | Option | Security source | Cost |
 |---|---|---|
-| SHA-256d + merged mining | Share of Bitcoin's hash power, if pools join | Large code change; depends on pools |
+| SHA-256d + merged mining (chosen, implemented) | Share of Bitcoin's hash power, if pools join | Depends on pools joining |
 | RandomX only | Independent CPU hash power | Leaves Bitcoin's design; no merged mining |
 | Multi-algo: SHA-256d merged + RandomX | Both | Largest change; more complex to review |
-| SHA-256d alone (current) | BTCQ's own miners | Simplest; weakest while small |
+| SHA-256d alone | BTCQ's own miners | Simplest; weakest while small |
 
-The public testnet runs with SHA-256d, ASERT and the reorganization limit, so these can be
-tested now; the testnet can be restarted with a new algorithm later.
+The public testnet runs with SHA-256d, merged mining, ASERT and the reorganization limit.

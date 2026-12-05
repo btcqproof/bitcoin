@@ -8,8 +8,11 @@
 
 #include <arith_uint256.h>
 #include <consensus/params.h>
+#include <primitives/block.h>
 
 #include <cstdint>
+#include <vector>
+#include <string>
 
 class CBlockHeader;
 class CBlockIndex;
@@ -44,6 +47,29 @@ unsigned int GetNextASERTWorkRequired(const CBlockIndex* pindexLast, const CBloc
 
 /** Check whether a block hash satisfies the proof-of-work requirement specified by nBits */
 bool CheckProofOfWork(uint256 hash, unsigned int nBits, const Consensus::Params&);
+
+/**
+ * BTCQ: maximum serialized size of an AuxPoW (parent coinbase, branches and header). A Bitcoin
+ * coinbase is usually under 1 kB. The limit keeps a full "headers" message (2,000 headers)
+ * under the 16 MB message limit.
+ */
+inline constexpr size_t MAX_AUXPOW_SIZE{7'500};
+/** BTCQ: extra block weight a merged-mining block template leaves free for the AuxPoW (non-witness data). */
+inline constexpr unsigned int AUXPOW_RESERVED_WEIGHT{4 * MAX_AUXPOW_SIZE};
+/** BTCQ: merged-mining header that precedes the root hash in the parent coinbase. */
+inline constexpr unsigned char MERGED_MINING_HEADER[4]{0xfa, 0xbe, 'm', 'm'};
+
+/** BTCQ: hash up a Merkle branch (Namecoin's CAuxPow::CheckMerkleBranch). */
+uint256 CheckMerkleBranch(uint256 hash, const std::vector<uint256>& branch, int index);
+/** BTCQ: slot of a chain in a merged-mining Merkle tree of height h. */
+int GetExpectedAuxpowIndex(uint32_t nonce, int32_t chain_id, unsigned h);
+/** BTCQ: check that auxpow commits to aux_block_hash (not its proof of work). */
+bool CheckAuxPow(const CAuxPow& auxpow, const uint256& aux_block_hash, int32_t chain_id, std::string& error);
+/**
+ * BTCQ: proof of work of a block header: its own hash for a block mined directly, or for a
+ * merge-mined block (VERSION_AUXPOW) a valid AuxPoW whose parent header hash meets nBits.
+ */
+bool CheckBlockProofOfWork(const CBlockHeader& block, const Consensus::Params& params, std::string* reason = nullptr);
 bool CheckProofOfWorkImpl(uint256 hash, unsigned int nBits, const Consensus::Params&);
 
 /**

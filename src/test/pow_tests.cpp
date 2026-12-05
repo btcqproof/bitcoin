@@ -99,18 +99,18 @@ BOOST_AUTO_TEST_CASE(asert_calculation)
     arith_uint256 ref;
     ref.SetCompact(0x1c0ffff0);
     // Within 0.013% of the exact value.
-    const auto near = [](const arith_uint256& got, const arith_uint256& want) {
+    const auto close_to = [](const arith_uint256& got, const arith_uint256& want) {
         const arith_uint256 diff{got > want ? got - want : want - got};
         return diff * 10000 <= want * 2;
     };
     // On schedule: block n+1 comes (n+1) spacings after the anchor's parent.
     BOOST_CHECK(CalculateASERT(ref, spacing, spacing * 101, 100, pow_limit, half_life) == ref);
     // One half-life behind schedule: target doubles (difficulty halves).
-    BOOST_CHECK(near(CalculateASERT(ref, spacing, spacing * 101 + half_life, 100, pow_limit, half_life), ref * 2));
+    BOOST_CHECK(close_to(CalculateASERT(ref, spacing, spacing * 101 + half_life, 100, pow_limit, half_life), ref * 2));
     // One half-life ahead: target halves.
-    BOOST_CHECK(near(CalculateASERT(ref, spacing, spacing * 101 - half_life, 100, pow_limit, half_life), ref >> 1));
+    BOOST_CHECK(close_to(CalculateASERT(ref, spacing, spacing * 101 - half_life, 100, pow_limit, half_life), ref >> 1));
     // Half a half-life behind: target times sqrt(2).
-    BOOST_CHECK(near(CalculateASERT(ref, spacing, spacing * 101 + half_life / 2, 100, pow_limit, half_life), ref * 1414214 / 1000000));
+    BOOST_CHECK(close_to(CalculateASERT(ref, spacing, spacing * 101 + half_life / 2, 100, pow_limit, half_life), ref * 1414214 / 1000000));
     // Ten half-lives behind: clamped to the proof-of-work limit.
     BOOST_CHECK(CalculateASERT(ref, spacing, spacing * 101 + 10 * half_life, 100, pow_limit, half_life) == pow_limit);
     // Far ahead: never zero.

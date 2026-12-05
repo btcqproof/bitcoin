@@ -11,9 +11,15 @@
 #include <uint256.h>
 #include <util/check.h>
 
+#include <algorithm>
+#include <cassert>
+
 unsigned int GetNextWorkRequired(const CBlockIndex* pindexLast, const CBlockHeader *pblock, const Consensus::Params& params)
 {
     assert(pindexLast != nullptr);
+    if (params.asert_half_life > 0 && !params.fPowNoRetargeting) {
+        return GetNextASERTWorkRequired(pindexLast, pblock, params);
+    }
     unsigned int nProofOfWorkLimit = UintToArith256(params.powLimit).GetCompact();
 
     // Only change once per difficulty adjustment interval
@@ -84,11 +90,86 @@ unsigned int CalculateNextWorkRequired(const CBlockIndex* pindexLast, int64_t nF
     return bnNew.GetCompact();
 }
 
+arith_uint256 CalculateASERT(const arith_uint256& ref_target, int64_t spacing, int64_t time_diff,
+                             int64_t height_diff, const arith_uint256& pow_limit, int64_t half_life)
+{
+    // Port of aserti3-2d from Bitcoin Cash Node (MIT licence).
+    assert(ref_target > 0 && ref_target <= pow_limit);
+    // ref_target * factor (factor < 2^17) must fit in 256 bits. Bitcoin Cash requires 32 leading
+    // zero bits; BTCQ testnet's minimum difficulty (as signet's) has 22, which is enough.
+    assert((pow_limit >> 239) == 0);
+    assert(height_diff >= 0);
+    assert(half_life > 0);
+
+    // Clamp the exponent's numerator instead of asserting: a timestamp can be at most 2 hours in
+    // the future, so this is never reached on a valid chain, but it keeps the arithmetic safe.
+    int64_t numerator{time_diff - spacing * (height_diff + 1)};
+    const int64_t limit{(int64_t{1} << (63 - 16)) - 1};
+    numerator = std::clamp(numerator, -limit, limit);
+    const int64_t exponent{(numerator * 65536) / half_life};
+
+    // 2^x = 2^(integer part) * 2^(fractional part); right shift floors (arithmetic shift, C++20).
+    int64_t shifts{exponent >> 16};
+    const auto frac{uint16_t(exponent)};
+    assert(exponent == (shifts * 65536) + frac);
+
+    // 65536 * 2^frac, with 2^x ~= 1 + 0.695502049x + 0.2262698x^2 + 0.0782318x^3 for 0 <= x < 1
+    // (error below 0.013%).
+    const uint32_t factor{65536 + uint32_t((195766423245049ull * frac +
+                                            971821376ull * frac * frac +
+                                            5127ull * frac * frac * frac +
+                                            (1ull << 47)) >> 48)};
+    // ref_target < 2^239, so this is below 2^256.
+    arith_uint256 next_target{ref_target * factor};
+
+    shifts -= 16;
+    if (shifts <= 0) {
+        next_target >>= -shifts;
+    } else {
+        const arith_uint256 shifted{next_target << shifts};
+        // Overflow: the value would be at least 2^256, far above pow_limit.
+        next_target = (shifted >> shifts) != next_target ? pow_limit : shifted;
+    }
+    if (next_target == 0) {
+        next_target = arith_uint256{1};
+    } else if (next_target > pow_limit) {
+        next_target = pow_limit;
+    }
+    return next_target;
+}
+
+unsigned int GetNextASERTWorkRequired(const CBlockIndex* pindexLast, const CBlockHeader* pblock, const Consensus::Params& params)
+{
+    assert(pindexLast != nullptr);
+    const arith_uint256 pow_limit{UintToArith256(params.powLimit)};
+
+    // Test networks: a block more than 20 minutes after the previous one may use the minimum
+    // difficulty. ASERT works from the anchor, so such blocks do not lower later targets.
+    if (params.fPowAllowMinDifficultyBlocks &&
+        pblock->GetBlockTime() > pindexLast->GetBlockTime() + params.nPowTargetSpacing * 2) {
+        return pow_limit.GetCompact();
+    }
+
+    const CBlockIndex* anchor{pindexLast->GetAncestor(0)};
+    assert(anchor != nullptr);
+    arith_uint256 ref_target;
+    ref_target.SetCompact(params.asert_anchor_bits ? params.asert_anchor_bits : anchor->nBits);
+    // The anchor's parent time is taken as one spacing before the genesis block.
+    const int64_t time_diff{pindexLast->GetBlockTime() - (anchor->GetBlockTime() - params.nPowTargetSpacing)};
+    const int64_t height_diff{pindexLast->nHeight - anchor->nHeight};
+    return CalculateASERT(ref_target, params.nPowTargetSpacing, time_diff, height_diff,
+                          pow_limit, params.asert_half_life).GetCompact();
+}
+
 // Check that on difficulty adjustments, the new difficulty does not increase
 // or decrease beyond the permitted limits.
 bool PermittedDifficultyTransition(const Consensus::Params& params, int64_t height, uint32_t old_nbits, uint32_t new_nbits)
 {
     if (params.fPowAllowMinDifficultyBlocks) return true;
+    // BTCQ: with ASERT the target changes at every block, by an amount that depends on block
+    // times this check does not see. Headers sync still checks each header's proof of work and
+    // the total work, as on the test networks.
+    if (params.asert_half_life > 0) return true;
 
     if (height % params.DifficultyAdjustmentInterval() == 0) {
         int64_t smallest_timespan = params.nPowTargetTimespan/4;

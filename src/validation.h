@@ -75,6 +75,8 @@ class SignalInterrupt;
 /** Block files containing a block-height within MIN_BLOCKS_TO_KEEP of ActiveChain().Tip() will not be pruned. */
 inline constexpr unsigned int MIN_BLOCKS_TO_KEEP = 288;
 inline constexpr signed int DEFAULT_CHECKBLOCKS = 6;
+/** BTCQ: default -maxreorgdepth outside regtest. 100 blocks is about 17 hours. */
+inline constexpr int DEFAULT_MAX_REORG_DEPTH{100};
 inline constexpr int DEFAULT_CHECKLEVEL{3};
 // Require that user allocate at least 6 GiB for block & undo files (blk???.dat and rev???.dat)
 // BTCQ blocks can be up to 16 MB (MAX_BLOCK_WEIGHT 16M, mostly ML-DSA witness data).
@@ -1023,6 +1025,11 @@ public:
     const Consensus::Params& GetConsensus() const { return m_options.chainparams.GetConsensus(); }
     bool ShouldCheckBlockIndex() const;
     const arith_uint256& MinimumChainWork() const { return *Assert(m_options.minimum_chain_work); }
+    //! BTCQ: maximum reorganization depth after initial sync, 0 for no limit.
+    int MaxReorgDepth() const
+    {
+        return m_options.max_reorg_depth.value_or(GetParams().GetChainType() == ChainType::REGTEST ? 0 : DEFAULT_MAX_REORG_DEPTH);
+    }
     const uint256& AssumedValidBlock() const { return *Assert(m_options.assumed_valid_block); }
     kernel::Notifications& GetNotifications() const { return m_options.notifications; };
 

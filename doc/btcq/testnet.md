@@ -1,0 +1,37 @@
+# BTCQ public testnet
+
+The BTCQ test network uses the `testnet4` chain name. Its coins have no value and the
+network may be restarted.
+
+| | |
+|---|---|
+| Start a node | `bitcoind -testnet4` (GUI: `bitcoin-qt -testnet4`) |
+| P2P port | 17333 |
+| RPC port | 17332 |
+| Addresses | `tbtcq1z…` (P2MLDSA, bech32m) |
+| Seed | `seed.btcquantumproof.com` (DNS), node on port 17333 |
+| Explorer | https://explorer.btcquantumproof.com |
+| Faucet | https://faucet.btcquantumproof.com |
+| Pool (solo payouts) | `stratum+tcp://pool.btcquantumproof.com:3333`, user = your `tbtcq1z…` address |
+| Downloads | https://testnet.btcquantumproof.com |
+
+Rules are the same as mainnet: only P2MLDSA and OP_RETURN outputs, 16M block weight,
+ASERT difficulty at every block (half-life one day), `-maxreorgdepth` 100. Differences:
+a lower minimum difficulty (as signet, `powLimit` 00000377ae…) so CPUs can mine, and a
+minimum-difficulty block is allowed when a block comes more than 20 minutes after the
+previous one.
+
+Genesis: `0000026cbddde0b81ce27ae4d199f3f4caab9ddb1d05533f360f35556335ae10`, message
+"BTCQ testnet 05/Dec/2026 post-quantum signatures from block 0", output OP_RETURN.
+
+## Quick start
+
+```
+bitcoind -testnet4 -daemon
+bitcoin-cli -testnet4 createwallet main
+bitcoin-cli -testnet4 getnewaddress
+```
+
+Ask the faucet for coins, or mine: point a SHA-256d miner at the pool with your address
+as the user name. In solo mode, whoever finds a block gets its whole reward, paid by the
+block itself to that address.

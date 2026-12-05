@@ -50,8 +50,11 @@ Run `--selftest` to check that the script reproduces Bitcoin's own genesis block
      `btcq:` payment links, ML-DSA addresses in the Receive tab. Block weight limit raised
      to 16,000,000 WU for the larger signatures.
      See [doc/btcq/p2mldsa.md](doc/btcq/p2mldsa.md).
-   - To do: a signature cache, review.
-3. **Phase 3: public testnet**, with a block explorer, a wallet and seed nodes.
+   - Chain security: difficulty adjusts at every block (ASERT) and nodes refuse reorganizations
+     deeper than 100 blocks once synced. See [doc/btcq/chain-security.md](doc/btcq/chain-security.md).
+   - To do: a signature cache, a decision on merged mining / mining algorithm, review.
+3. **Phase 3: public testnet** *(started)*: `-testnet4`, explorer, faucet, pool and seed node.
+   See [doc/btcq/testnet.md](doc/btcq/testnet.md).
 4. **Phase 4: external security audit, then mainnet launch.**
 
 ## Known open issues

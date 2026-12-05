@@ -3185,8 +3185,28 @@ CBlockIndex* Chainstate::FindMostWorkChain()
                 break;
             }
         }
-        if (!fInvalidAncestor)
-            return pindexNew;
+        if (fInvalidAncestor) continue;
+
+        // BTCQ: once synced, do not switch to a chain that would undo more than
+        // -maxreorgdepth blocks of the active chain. The competing branch is marked invalid,
+        // so an operator can still switch with reconsiderblock after raising the limit.
+        const int max_depth{m_chainman.MaxReorgDepth()};
+        if (max_depth > 0 && m_chain.Tip() && !m_chainman.IsInitialBlockDownload()) {
+            const CBlockIndex* fork{m_chain.FindFork(*pindexNew)};
+            if (fork && m_chain.Height() - fork->nHeight > max_depth) {
+                CBlockIndex* first{pindexNew->GetAncestor(fork->nHeight + 1)};
+                LogWarning("Refusing a reorganization of %d blocks (more than -maxreorgdepth=%d) to %s; marking block %s at height %d invalid\n",
+                           m_chain.Height() - fork->nHeight, max_depth, pindexNew->GetBlockHash().ToString(),
+                           first->GetBlockHash().ToString(), first->nHeight);
+                first->nStatus |= BLOCK_FAILED_VALID;
+                m_blockman.m_dirty_blockindex.insert(first);
+                for (CBlockIndex* p{pindexNew}; p != first->pprev; p = p->pprev) setBlockIndexCandidates.erase(p);
+                // Marks the descendants of the first block of the branch as failed too.
+                InvalidChainFound(first);
+                continue;
+            }
+        }
+        return pindexNew;
     } while(true);
 }
 

@@ -121,6 +121,14 @@ struct Params {
       */
     bool enforce_BIP94;
     bool fPowNoRetargeting;
+    /**
+     * BTCQ: half-life in seconds of the ASERT difficulty algorithm (aserti3-2d, as used by
+     * Bitcoin Cash), which sets the target of every block from the genesis anchor.
+     * 0 means Bitcoin's retarget every DifficultyAdjustmentInterval() blocks.
+     */
+    int64_t asert_half_life{0};
+    /** BTCQ: target (compact) of the ASERT anchor, block 0. 0 means the genesis block's nBits. */
+    uint32_t asert_anchor_bits{0};
     int64_t nPowTargetSpacing;
     int64_t nPowTargetTimespan;
     std::chrono::seconds PowTargetSpacing() const

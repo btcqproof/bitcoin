@@ -12,6 +12,9 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <limits>
+#include <vector>
+
 BOOST_FIXTURE_TEST_SUITE(pow_tests, BasicTestingSetup)
 
 /* Test calculation of next difficulty target with no constraints applying */
@@ -61,7 +64,10 @@ BOOST_AUTO_TEST_CASE(get_next_work_lower_limit_actual)
     BOOST_CHECK(PermittedDifficultyTransition(chainParams->GetConsensus(), pindexLast.nHeight+1, pindexLast.nBits, expected_nbits));
     // Test that reducing nbits further would not be a PermittedDifficultyTransition.
     unsigned int invalid_nbits = expected_nbits-1;
-    BOOST_CHECK(!PermittedDifficultyTransition(chainParams->GetConsensus(), pindexLast.nHeight+1, pindexLast.nBits, invalid_nbits));
+    // BTCQ: mainnet uses ASERT, which permits a change at every block; check Bitcoin's rule.
+    Consensus::Params legacy{chainParams->GetConsensus()};
+    legacy.asert_half_life = 0;
+    BOOST_CHECK(!PermittedDifficultyTransition(legacy, pindexLast.nHeight+1, pindexLast.nBits, invalid_nbits));
 }
 
 /* Test the constraint on the upper bound for actual time taken */
@@ -78,7 +84,77 @@ BOOST_AUTO_TEST_CASE(get_next_work_upper_limit_actual)
     BOOST_CHECK(PermittedDifficultyTransition(chainParams->GetConsensus(), pindexLast.nHeight+1, pindexLast.nBits, expected_nbits));
     // Test that increasing nbits further would not be a PermittedDifficultyTransition.
     unsigned int invalid_nbits = expected_nbits+1;
-    BOOST_CHECK(!PermittedDifficultyTransition(chainParams->GetConsensus(), pindexLast.nHeight+1, pindexLast.nBits, invalid_nbits));
+    // BTCQ: mainnet uses ASERT, which permits a change at every block; check Bitcoin's rule.
+    Consensus::Params legacy{chainParams->GetConsensus()};
+    legacy.asert_half_life = 0;
+    BOOST_CHECK(!PermittedDifficultyTransition(legacy, pindexLast.nHeight+1, pindexLast.nBits, invalid_nbits));
+}
+
+/* BTCQ: ASERT (aserti3-2d) */
+BOOST_AUTO_TEST_CASE(asert_calculation)
+{
+    const int64_t spacing{600};
+    const int64_t half_life{24 * 60 * 60};
+    const arith_uint256 pow_limit{UintToArith256(uint256{"00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff"})};
+    arith_uint256 ref;
+    ref.SetCompact(0x1c0ffff0);
+    // Within 0.013% of the exact value.
+    const auto near = [](const arith_uint256& got, const arith_uint256& want) {
+        const arith_uint256 diff{got > want ? got - want : want - got};
+        return diff * 10000 <= want * 2;
+    };
+    // On schedule: block n+1 comes (n+1) spacings after the anchor's parent.
+    BOOST_CHECK(CalculateASERT(ref, spacing, spacing * 101, 100, pow_limit, half_life) == ref);
+    // One half-life behind schedule: target doubles (difficulty halves).
+    BOOST_CHECK(near(CalculateASERT(ref, spacing, spacing * 101 + half_life, 100, pow_limit, half_life), ref * 2));
+    // One half-life ahead: target halves.
+    BOOST_CHECK(near(CalculateASERT(ref, spacing, spacing * 101 - half_life, 100, pow_limit, half_life), ref >> 1));
+    // Half a half-life behind: target times sqrt(2).
+    BOOST_CHECK(near(CalculateASERT(ref, spacing, spacing * 101 + half_life / 2, 100, pow_limit, half_life), ref * 1414214 / 1000000));
+    // Ten half-lives behind: clamped to the proof-of-work limit.
+    BOOST_CHECK(CalculateASERT(ref, spacing, spacing * 101 + 10 * half_life, 100, pow_limit, half_life) == pow_limit);
+    // Far ahead: never zero.
+    BOOST_CHECK(CalculateASERT(ref, spacing, -1000 * half_life, 100, pow_limit, half_life) == arith_uint256{1});
+    // Absurd time differences are clamped instead of overflowing.
+    BOOST_CHECK(CalculateASERT(ref, spacing, std::numeric_limits<int64_t>::max() / 2, 100, pow_limit, half_life) == pow_limit);
+    // Monotonic in time.
+    arith_uint256 prev{0};
+    for (int64_t t = -3 * half_life; t <= 3 * half_life; t += half_life / 7) {
+        const arith_uint256 next{CalculateASERT(ref, spacing, spacing * 11 + t, 10, pow_limit, half_life)};
+        BOOST_CHECK(next >= prev);
+        prev = next;
+    }
+}
+
+BOOST_AUTO_TEST_CASE(asert_chain)
+{
+    // Mainnet: every block target comes from the genesis anchor.
+    const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
+    const Consensus::Params& params{chainParams->GetConsensus()};
+    BOOST_REQUIRE(params.asert_half_life > 0);
+    std::vector<CBlockIndex> blocks(300);
+    for (size_t i = 0; i < blocks.size(); i++) {
+        blocks[i].pprev = i ? &blocks[i - 1] : nullptr;
+        blocks[i].nHeight = i;
+        blocks[i].nTime = 1765000000 + i * 600;  // exactly on schedule
+        CBlockHeader header;
+        header.nTime = blocks[i].nTime;
+        blocks[i].nBits = i ? GetNextWorkRequired(&blocks[i - 1], &header, params) : 0x1c0ffff0;
+        blocks[i].BuildSkip();
+    }
+    // On schedule the target stays at the anchor's.
+    BOOST_CHECK_EQUAL(blocks.back().nBits, 0x1c0ffff0U);
+    // A block 2 days late gets a 4x easier target (2 half-lives of 1 day).
+    CBlockHeader late;
+    blocks.back().nTime += 2 * 24 * 60 * 60;
+    late.nTime = blocks.back().nTime + 600;
+    arith_uint256 got, want;
+    got.SetCompact(GetNextWorkRequired(&blocks.back(), &late, params));
+    want.SetCompact(0x1c0ffff0);
+    want *= 4;
+    BOOST_CHECK(got >= want * 9998 / 10000 && got <= want * 10002 / 10000);
+    // Any transition is permitted for headers sync.
+    BOOST_CHECK(PermittedDifficultyTransition(params, 301, 0x1c0ffff0, 0x1d00ffff));
 }
 
 BOOST_AUTO_TEST_CASE(CheckProofOfWork_test_negative_target)

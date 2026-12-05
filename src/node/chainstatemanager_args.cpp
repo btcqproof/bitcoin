@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <limits>
 #include <string>
 
 namespace node {
@@ -47,6 +48,11 @@ util::Result<void> ApplyArgsManOptions(const ArgsManager& args, ChainstateManage
     }
 
     if (auto value{args.GetIntArg("-maxtipage")}) opts.max_tip_age = std::chrono::seconds{*value};
+
+    if (auto value{args.GetIntArg("-maxreorgdepth")}) {
+        if (*value < 0) return util::Error{Untranslated("-maxreorgdepth cannot be negative")};
+        opts.max_reorg_depth = int(std::min<int64_t>(*value, std::numeric_limits<int>::max()));
+    }
 
     ReadDatabaseArgs(args, opts.coins_db);
     ReadCoinsViewArgs(args, opts.coins_view);

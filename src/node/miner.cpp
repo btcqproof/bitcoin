@@ -185,6 +185,12 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     // Add an output that spends the full coinbase reward.
     coinbaseTx.vout.resize(1);
     coinbaseTx.vout[0].scriptPubKey = m_options.coinbase_output_script;
+    // BTCQ: where every output must be post-quantum, the default OP_TRUE placeholder would make the
+    // template invalid. Use an OP_RETURN placeholder instead: a miner replaces the coinbase output
+    // with its own P2MLDSA address. A script the caller chose is kept, and checked like any other.
+    if (chainparams.GetConsensus().pq_only_outputs && m_options.coinbase_output_script == CScript() << OP_TRUE) {
+        coinbaseTx.vout[0].scriptPubKey = CScript() << OP_RETURN;
+    }
     // Block subsidy + fees
     const CAmount block_reward{nFees + GetBlockSubsidy(nHeight, chainparams.GetConsensus())};
     coinbaseTx.vout[0].nValue = block_reward;

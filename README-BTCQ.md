@@ -44,9 +44,12 @@ Run `--selftest` to check that the script reproduces Bitcoin's own genesis block
 1. **Phase 1: fork setup** *(done)*. New genesis, network identity and branding.
 2. **Phase 2: post-quantum signatures** *(in progress)*.
    - Done: ML-DSA-65 (NIST FIPS 204, security category 3) in `src/crypto/mldsa65`, P2MLDSA outputs (witness v2) in
-     consensus, and the mainnet rule that every output must be P2MLDSA or OP_RETURN.
+     consensus, and the rule that every output must be P2MLDSA or OP_RETURN (mainnet and the
+     test networks; regtest only with `-test=pqonly`). Wallet: `mldsa()` descriptors, ML-DSA
+     addresses only (`btcq1z…`), signing, PSBT, encryption, backups. GUI: BTCQ branding,
+     `btcq:` payment links, ML-DSA addresses in the Receive tab.
      See [doc/btcq/p2mldsa.md](doc/btcq/p2mldsa.md).
-   - To do: wallet support, a signature cache, block weight and fee rules for the larger signatures.
+   - To do: a signature cache, block weight and fee rules for the larger signatures.
 3. **Phase 3: public testnet**, with a block explorer, a wallet and seed nodes.
 4. **Phase 4: external security audit, then mainnet launch.**
 

@@ -868,7 +868,17 @@ std::unique_ptr<DescriptorScriptPubKeyMan> DescriptorScriptPubKeyMan::LoadFromSt
 
 std::unique_ptr<DescriptorScriptPubKeyMan> DescriptorScriptPubKeyMan::GenerateNewSingleSig(WalletStorage& storage, WalletBatch& batch, int64_t keypool_size, const CExtKey& master_key, OutputType addr_type, bool internal)
 {
-    WalletDescriptor desc = GenerateWalletDescriptor(master_key.Neuter(), addr_type, internal);
+    // BTCQ: an mldsa() descriptor holds its own hardened child of the master key instead.
+    CKey desc_key{master_key.key};
+    std::optional<WalletDescriptor> maybe_desc;
+    if (addr_type == OutputType::MLDSA) {
+        auto [mldsa_desc, mldsa_key] = GenerateMLDSAWalletDescriptor(master_key, internal);
+        maybe_desc.emplace(std::move(mldsa_desc));
+        desc_key = mldsa_key;
+    } else {
+        maybe_desc.emplace(GenerateWalletDescriptor(master_key.Neuter(), addr_type, internal));
+    }
+    WalletDescriptor& desc{*maybe_desc};
 
     auto spkm = std::unique_ptr<DescriptorScriptPubKeyMan>(new DescriptorScriptPubKeyMan(storage, desc, keypool_size));
 
@@ -876,7 +886,7 @@ std::unique_ptr<DescriptorScriptPubKeyMan> DescriptorScriptPubKeyMan::GenerateNe
     Assert(spkm->m_storage.IsWalletFlagSet(WALLET_FLAG_DESCRIPTORS));
 
     // Store the master private key, and descriptor
-    if (!spkm->AddDescriptorKeyWithDB(batch, master_key.key, master_key.key.GetPubKey())) {
+    if (!spkm->AddDescriptorKeyWithDB(batch, desc_key, desc_key.GetPubKey())) {
         throw std::runtime_error(std::string(__func__) + ": writing descriptor master private key failed");
     }
     if (!batch.WriteDescriptor(spkm->GetID(), spkm->m_wallet_descriptor)) {

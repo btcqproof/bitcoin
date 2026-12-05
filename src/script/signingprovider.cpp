@@ -84,6 +84,17 @@ void HidingSigningProvider::DeleteMuSig2Session(const uint256& session_id) const
     m_provider->DeleteMuSig2Session(session_id);
 }
 
+bool HidingSigningProvider::HaveMLDSAProgram(const uint256& program) const
+{
+    return m_provider->HaveMLDSAProgram(program);
+}
+
+bool HidingSigningProvider::GetMLDSASeed(const uint256& program, MLDSASeed& seed) const
+{
+    if (m_hide_secret) return false;
+    return m_provider->GetMLDSASeed(program, seed);
+}
+
 bool FlatSigningProvider::GetCScript(const CScriptID& scriptid, CScript& script) const { return LookupHelper(scripts, scriptid, script); }
 bool FlatSigningProvider::GetPubKey(const CKeyID& keyid, CPubKey& pubkey) const { return LookupHelper(pubkeys, keyid, pubkey); }
 bool FlatSigningProvider::GetKeyOrigin(const CKeyID& keyid, KeyOriginInfo& info) const
@@ -147,6 +158,19 @@ void FlatSigningProvider::DeleteMuSig2Session(const uint256& session_id) const
     musig2_secnonces->erase(session_id);
 }
 
+bool FlatSigningProvider::HaveMLDSAProgram(const uint256& program) const
+{
+    return mldsa_programs.contains(program) || mldsa_seeds.contains(program);
+}
+
+bool FlatSigningProvider::GetMLDSASeed(const uint256& program, MLDSASeed& seed) const
+{
+    const auto it = mldsa_seeds.find(program);
+    if (it == mldsa_seeds.end()) return false;
+    seed = it->second;
+    return true;
+}
+
 FlatSigningProvider& FlatSigningProvider::Merge(FlatSigningProvider&& b)
 {
     scripts.merge(b.scripts);
@@ -155,6 +179,8 @@ FlatSigningProvider& FlatSigningProvider::Merge(FlatSigningProvider&& b)
     origins.merge(b.origins);
     tr_trees.merge(b.tr_trees);
     aggregate_pubkeys.merge(b.aggregate_pubkeys);
+    mldsa_programs.merge(b.mldsa_programs);
+    mldsa_seeds.merge(b.mldsa_seeds);
     // We shouldn't be merging 2 different sessions, just overwrite with b's sessions.
     if (!musig2_secnonces) musig2_secnonces = b.musig2_secnonces;
     return *this;
@@ -351,6 +377,22 @@ bool MultiSigningProvider::GetTaprootBuilder(const XOnlyPubKey& output_key, Tapr
 {
     for (const auto& provider: m_providers) {
         if (provider->GetTaprootBuilder(output_key, builder)) return true;
+    }
+    return false;
+}
+
+bool MultiSigningProvider::HaveMLDSAProgram(const uint256& program) const
+{
+    for (const auto& provider: m_providers) {
+        if (provider->HaveMLDSAProgram(program)) return true;
+    }
+    return false;
+}
+
+bool MultiSigningProvider::GetMLDSASeed(const uint256& program, MLDSASeed& seed) const
+{
+    for (const auto& provider: m_providers) {
+        if (provider->GetMLDSASeed(program, seed)) return true;
     }
     return false;
 }

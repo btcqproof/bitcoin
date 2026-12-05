@@ -3,17 +3,26 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <addresstype.h>
+#include <coins.h>
 #include <consensus/amount.h>
 #include <crypto/mldsa65.h>
 #include <crypto/sha256.h>
+#include <key.h>
+#include <key_io.h>
+#include <outputtype.h>
 #include <primitives/transaction.h>
+#include <script/descriptor.h>
 #include <script/interpreter.h>
 #include <script/script.h>
 #include <script/script_error.h>
+#include <script/sign.h>
+#include <script/signingprovider.h>
 #include <script/solver.h>
 #include <test/util/random.h>
 #include <test/util/setup_common.h>
 #include <uint256.h>
+#include <util/strencodings.h>
+#include <util/translation.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -211,6 +220,104 @@ BOOST_AUTO_TEST_CASE(p2mldsa_output_type)
     BOOST_CHECK(!(CScript() << pk33 << OP_CHECKSIG).IsPostQuantumOutput());                                 // P2PK
     BOOST_CHECK(!(CScript() << OP_2 << h20).IsPostQuantumOutput());                                         // v2, wrong size
     BOOST_CHECK(!CScript().IsPostQuantumOutput());
+}
+
+BOOST_AUTO_TEST_CASE(mldsa_descriptor_and_signing)
+{
+    const CKey key{GenerateRandomKey()};
+    const std::string wif{EncodeSecret(key)};
+    FlatSigningProvider keys;
+    std::string error;
+    auto descs{Parse("mldsa(" + wif + "/*)", keys, error, /*require_checksum=*/false)};
+    BOOST_REQUIRE_MESSAGE(descs.size() == 1, error);
+    const auto& desc{descs[0]};
+    BOOST_CHECK(desc->IsRange());
+    BOOST_CHECK(desc->IsSolvable());
+    BOOST_CHECK(!desc->CanSelfExpand());
+    BOOST_CHECK(desc->GetOutputType() == OutputType::MLDSA);
+    BOOST_CHECK(desc->HavePrivateKeys(keys));
+
+    // The public form shows only the key id (hash160), never the public key, and parses back.
+    const std::string pub{desc->ToString()};
+    BOOST_CHECK(pub.starts_with("mldsa(" + HexStr(key.GetPubKey().GetID()) + "/*)#"));
+    BOOST_CHECK(pub.find(HexStr(key.GetPubKey())) == std::string::npos);
+    std::string priv;
+    BOOST_CHECK(desc->ToPrivateString(keys, priv));
+    BOOST_CHECK(priv.starts_with("mldsa(" + wif + "/*)#"));
+    FlatSigningProvider none;
+    auto pub_descs{Parse(pub, none, error, /*require_checksum=*/true)};
+    BOOST_REQUIRE_MESSAGE(pub_descs.size() == 1, error);
+    BOOST_CHECK(!pub_descs[0]->HavePrivateKeys(none));
+
+    // Deriving addresses needs the secret. What it derives is cached for the public form.
+    std::vector<CScript> scripts, from_cache, other;
+    FlatSigningProvider out, out_cache;
+    DescriptorCache cache;
+    BOOST_REQUIRE(desc->Expand(3, keys, scripts, out, &cache));
+    BOOST_REQUIRE_EQUAL(scripts.size(), 1U);
+    BOOST_CHECK(scripts[0].IsPayToMLDSA());
+    BOOST_CHECK(!pub_descs[0]->Expand(3, none, from_cache, out_cache));
+    BOOST_REQUIRE(pub_descs[0]->ExpandFromCache(3, cache, from_cache, out_cache));
+    BOOST_CHECK(from_cache == scripts);
+    BOOST_CHECK(!pub_descs[0]->ExpandFromCache(4, cache, other, out_cache));
+    BOOST_REQUIRE(desc->Expand(4, keys, other, out));
+    BOOST_CHECK(other != scripts);
+
+    // A fixed index gives the same output as that index of the ranged descriptor.
+    auto fixed{Parse("mldsa(" + wif + "/3)", keys, error, /*require_checksum=*/false)};
+    BOOST_REQUIRE_MESSAGE(fixed.size() == 1, error);
+    BOOST_CHECK(!fixed[0]->IsRange());
+    BOOST_REQUIRE(fixed[0]->Expand(0, keys, other, out));
+    BOOST_CHECK(other == scripts);
+
+    // InferDescriptor gives a solvable mldsa(PROGRAM) for a known output, and addr() otherwise.
+    const std::string program_hex{HexStr(std::span{scripts[0]}.subspan(2))};
+    const auto inferred{InferDescriptor(scripts[0], out_cache)};
+    BOOST_CHECK(inferred->IsSolvable());
+    BOOST_CHECK(inferred->ToString().starts_with("mldsa(" + program_hex + ")#"));
+    BOOST_CHECK_EQUAL(*inferred->MaxSatisfactionWeight(true), 3 + 3310 + 3 + 1952);
+    BOOST_CHECK(InferDescriptor(scripts[0], none)->ToString().starts_with("addr("));
+    auto reparsed{Parse(inferred->ToString(), none, error, /*require_checksum=*/true)};
+    BOOST_REQUIRE_MESSAGE(reparsed.size() == 1, error);
+
+    // The signing code spends the output with the seed from ExpandPrivate, and only with it.
+    CMutableTransaction mtx;
+    mtx.vin.emplace_back(COutPoint{Txid::FromUint256(m_rng.rand256()), 0});
+    mtx.vout.emplace_back(4000, scripts[0]);
+    std::map<COutPoint, Coin> coins;
+    coins.emplace(mtx.vin[0].prevout, Coin{CTxOut{5000, scripts[0]}, 1, false});
+    std::map<int, bilingual_str> input_errors;
+    CMutableTransaction unsigned_tx{mtx};
+    BOOST_CHECK(!SignTransaction(unsigned_tx, &out_cache, coins, SignOptions{SIGHASH_DEFAULT}, input_errors));
+    FlatSigningProvider signing{out_cache};
+    desc->ExpandPrivate(3, keys, signing);
+    BOOST_CHECK(SignTransaction(mtx, &signing, coins, SignOptions{SIGHASH_DEFAULT}, input_errors));
+    const auto& stack{mtx.vin[0].scriptWitness.stack};
+    BOOST_REQUIRE_EQUAL(stack.size(), 2U);
+    BOOST_CHECK_EQUAL(stack[0].size(), mldsa65::SIGNATURE_SIZE);
+    BOOST_CHECK_EQUAL(stack[1].size(), mldsa65::PUBKEY_SIZE);
+    CMutableTransaction mtx_all{unsigned_tx};
+    BOOST_CHECK(SignTransaction(mtx_all, &signing, coins, SignOptions{SIGHASH_ALL}, input_errors));
+    BOOST_CHECK_EQUAL(mtx_all.vin[0].scriptWitness.stack[0].size(), mldsa65::SIGNATURE_SIZE + 1);
+
+    // Outputs nobody can sign for are refused, not mistaken for P2MLDSA (regression test).
+    const auto bad_bytes{ParseHex("badbadbadbad")};
+    const std::vector<CScript> unsignables{CScript{} << OP_RETURN << std::vector<unsigned char>(4, 0xab),
+                                           CScript(bad_bytes.begin(), bad_bytes.end()),
+                                           CScript{} << OP_3 << std::vector<unsigned char>(32, 0x01)};
+    for (const CScript& unsignable : unsignables) {
+        CMutableTransaction other_tx{unsigned_tx};
+        std::map<COutPoint, Coin> other_coins;
+        other_coins.emplace(other_tx.vin[0].prevout, Coin{CTxOut{5000, unsignable}, 1, false});
+        BOOST_CHECK(!SignTransaction(other_tx, &signing, other_coins, SignOptions{SIGHASH_DEFAULT}, input_errors));
+    }
+
+    // Malformed descriptors.
+    for (const std::string& bad : {"mldsa(" + wif + ")", "mldsa(" + wif + "/2147483648)", "mldsa(" + wif + "/1h)",
+                                   std::string{"mldsa(00/*)"}, "wsh(mldsa(" + wif + "/*))", "sh(mldsa(" + wif + "/*))"}) {
+        FlatSigningProvider unused;
+        BOOST_CHECK_MESSAGE(Parse(bad, unused, error, /*require_checksum=*/false).empty(), bad);
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

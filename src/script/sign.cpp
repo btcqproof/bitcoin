@@ -8,12 +8,15 @@
 #include <addresstype.h>
 #include <coins.h>
 #include <consensus/amount.h>
+#include <crypto/mldsa65.h>
+#include <crypto/sha256.h>
 #include <hash.h>
 #include <key.h>
 #include <musig.h>
 #include <policy/policy.h>
 #include <prevector.h>
 #include <primitives/transaction.h>
+#include <random.h>
 #include <script/keyorigin.h>
 #include <script/miniscript.h>
 #include <script/script.h>
@@ -111,6 +114,41 @@ bool MutableTransactionSignatureCreator::CreateSchnorrSig(const SigningProvider&
     sig.resize(64);
     // Use uint256{} as aux_rnd for now.
     if (!key.SignSchnorr(*hash, sig, merkle_root, {})) return false;
+    if (m_options.sighash_type) sig.push_back(m_options.sighash_type);
+    return true;
+}
+
+bool MutableTransactionSignatureCreator::CreateMLDSASig(const SigningProvider& provider, std::vector<unsigned char>& sig, std::vector<unsigned char>& pubkey, const uint256& program) const
+{
+    MLDSASeed seed;
+    if (!provider.GetMLDSASeed(program, seed) || seed.size() != mldsa65::SEED_SIZE) return false;
+
+    // The P2MLDSA sighash commits to all spent outputs, like BIP341.
+    if (!m_txdata || !m_txdata->m_bip341_taproot_ready || !m_txdata->m_spent_outputs_ready) return false;
+    ScriptExecutionData execdata;
+    execdata.m_annex_init = true;
+    execdata.m_annex_present = false;
+    uint256 hash;
+    if (!SignatureHashSchnorr(hash, execdata, m_txto, nIn, m_options.sighash_type, SigVersion::MLDSA, *m_txdata, MissingDataBehavior::FAIL)) return false;
+
+    pubkey.resize(mldsa65::PUBKEY_SIZE);
+    std::vector<uint8_t, secure_allocator<uint8_t>> seckey(mldsa65::SECKEY_SIZE);
+    mldsa65::KeyGen(std::span<const uint8_t, mldsa65::SEED_SIZE>{seed.data(), mldsa65::SEED_SIZE},
+                    std::span<uint8_t, mldsa65::PUBKEY_SIZE>{pubkey.data(), mldsa65::PUBKEY_SIZE},
+                    std::span<uint8_t, mldsa65::SECKEY_SIZE>{seckey.data(), mldsa65::SECKEY_SIZE});
+    uint256 pubkey_hash;
+    CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(pubkey_hash.begin());
+    if (pubkey_hash != program) return false;
+
+    // Hedged signing (FIPS 204): fresh randomness, so a fault or a weak RNG alone does not leak the key.
+    std::array<uint8_t, mldsa65::RND_SIZE> rnd;
+    GetStrongRandBytes(rnd);
+    const std::span<const uint8_t> ctx{reinterpret_cast<const uint8_t*>(MLDSA_SIGNATURE_CONTEXT.data()), MLDSA_SIGNATURE_CONTEXT.size()};
+    sig.resize(mldsa65::SIGNATURE_SIZE);
+    if (!mldsa65::Sign(std::span<uint8_t, mldsa65::SIGNATURE_SIZE>{sig.data(), mldsa65::SIGNATURE_SIZE}, hash,
+                       ctx, std::span<const uint8_t, mldsa65::SECKEY_SIZE>{seckey.data(), mldsa65::SECKEY_SIZE}, rnd)) {
+        return false;
+    }
     if (m_options.sighash_type) sig.push_back(m_options.sighash_type);
     return true;
 }
@@ -655,9 +693,16 @@ static bool SignStep(const SigningProvider& provider, const BaseSignatureCreator
     case TxoutType::NONSTANDARD:
     case TxoutType::NULL_DATA:
     case TxoutType::WITNESS_UNKNOWN:
-    // BTCQ: P2MLDSA signing is not wired into the generic signer yet (see doc/btcq/p2mldsa.md).
-    case TxoutType::WITNESS_V2_MLDSA:
         return false;
+    case TxoutType::WITNESS_V2_MLDSA: {
+        // Only as the scriptPubKey itself: no P2SH wrapping (see doc/btcq/p2mldsa.md).
+        if (sigversion != SigVersion::BASE) return false;
+        std::vector<unsigned char> pubkey;
+        if (!creator.CreateMLDSASig(provider, sig, pubkey, uint256{vSolutions[0]})) return false;
+        ret.push_back(std::move(sig));
+        ret.push_back(std::move(pubkey));
+        return true;
+    }
     case TxoutType::PUBKEY:
         if (!CreateSig(creator, sigdata, provider, sig, CPubKey(vSolutions[0]), scriptPubKey, sigversion)) return false;
         ret.push_back(std::move(sig));
@@ -803,6 +848,12 @@ bool ProduceSignature(const SigningProvider& provider, const BaseSignatureCreato
             sigdata.scriptWitness.stack = std::move(result);
         }
         result.clear();
+    } else if (whichType == TxoutType::WITNESS_V2_MLDSA && !P2SH) {
+        sigdata.witness = true;
+        if (solved) {
+            sigdata.scriptWitness.stack = std::move(result);
+        }
+        result.clear();
     } else if (solved && whichType == TxoutType::WITNESS_UNKNOWN) {
         sigdata.witness = true;
     }
@@ -815,6 +866,9 @@ bool ProduceSignature(const SigningProvider& provider, const BaseSignatureCreato
 
     // Test solution
     sigdata.complete = solved && VerifyScript(sigdata.scriptSig, fromPubKey, &sigdata.scriptWitness, STANDARD_SCRIPT_VERIFY_FLAGS, creator.Checker());
+    // A dummy P2MLDSA witness (used to estimate sizes) holds a placeholder public key, whose hash
+    // cannot match the program, so it never verifies. Solving it is all that is asked of it.
+    if (solved && whichType == TxoutType::WITNESS_V2_MLDSA && &creator.Checker() == &DUMMY_CHECKER) sigdata.complete = true;
     return sigdata.complete;
 }
 
@@ -996,6 +1050,13 @@ public:
     bool CreateMuSig2AggregateSig(const std::vector<CPubKey>& participants, std::vector<uint8_t>& sig, const CPubKey& aggregate_pubkey, const CPubKey& script_pubkey, const uint256* leaf_hash, const std::vector<std::pair<uint256, bool>>& tweaks, SigVersion sigversion, const SignatureData& sigdata) const override
     {
         sig.assign(64, '\000');
+        return true;
+    }
+    bool CreateMLDSASig(const SigningProvider& provider, std::vector<unsigned char>& sig, std::vector<unsigned char>& pubkey, const uint256& program) const override
+    {
+        if (!provider.HaveMLDSAProgram(program)) return false;
+        sig.assign(mldsa65::SIGNATURE_SIZE + 1, '\000'); // with an explicit sighash byte: the largest size
+        pubkey.assign(mldsa65::PUBKEY_SIZE, '\000');
         return true;
     }
 };

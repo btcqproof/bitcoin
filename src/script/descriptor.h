@@ -34,6 +34,9 @@ private:
     ExtPubKeyMap m_parent_xpubs;
     /** Map key expression index -> last hardened xpub */
     ExtPubKeyMap m_last_hardened_xpubs;
+    /** BTCQ: map derivation index -> P2MLDSA program, for mldsa() descriptors. ML-DSA has no public
+     *  derivation, so these let the wallet list its addresses without its private keys. */
+    std::unordered_map<uint32_t, uint256> m_mldsa_programs;
 
 public:
     /** Cache a parent xpub
@@ -74,6 +77,13 @@ public:
      * @param[out] xpub The CExtPubKey to get from cache
      */
     bool GetCachedLastHardenedExtPubKey(uint32_t key_exp_pos, CExtPubKey& xpub) const;
+
+    /** BTCQ: cache the P2MLDSA program derived at an index */
+    void CacheMLDSAProgram(uint32_t der_index, const uint256& program);
+    /** BTCQ: retrieve a cached P2MLDSA program */
+    bool GetCachedMLDSAProgram(uint32_t der_index, uint256& program) const;
+    /** BTCQ: retrieve all cached P2MLDSA programs */
+    std::unordered_map<uint32_t, uint256> GetCachedMLDSAPrograms() const { return m_mldsa_programs; }
 
     /** Retrieve all cached parent xpubs */
     ExtPubKeyMap GetCachedParentExtPubKeys() const;

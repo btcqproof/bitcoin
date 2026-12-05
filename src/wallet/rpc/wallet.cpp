@@ -8,6 +8,7 @@
 #include <wallet/rpc/wallet.h>
 
 #include <coins.h>
+#include <chainparams.h>
 #include <core_io.h>
 #include <key.h>
 #include <key_io.h>
@@ -772,6 +773,9 @@ static RPCMethod createwalletdescriptor()
             if (!output_type) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, strprintf("Unknown address type '%s'", request.params[0].get_str()));
             }
+            if (Params().GetConsensus().pq_only_outputs && *output_type != OutputType::MLDSA) {
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "Only mldsa descriptors can be created on this network: other address types cannot receive coins");
+            }
 
             UniValue options{request.params[1].isNull() ? UniValue::VOBJ : request.params[1]};
             UniValue internal_only{options["internal"]};
@@ -811,7 +815,8 @@ static RPCMethod createwalletdescriptor()
             std::vector<std::reference_wrapper<DescriptorScriptPubKeyMan>> spkms;
             WalletBatch batch{pwallet->GetDatabase()};
             for (bool internal : internals) {
-                WalletDescriptor w_desc = GenerateWalletDescriptor(xpub, *output_type, internal);
+                WalletDescriptor w_desc = *output_type == OutputType::MLDSA ? GenerateMLDSAWalletDescriptor(active_hdkey, internal).first
+                                                                            : GenerateWalletDescriptor(xpub, *output_type, internal);
                 if (!pwallet->GetDescriptorScriptPubKeyMan(w_desc)) {
                     spkms.emplace_back(pwallet->SetupDescriptorScriptPubKeyMan(batch, active_hdkey, *output_type, internal));
                 }

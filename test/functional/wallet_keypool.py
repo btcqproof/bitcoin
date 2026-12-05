@@ -84,8 +84,9 @@ class KeyPoolTest(BitcoinTestFramework):
         with WalletUnlock(nodes[0], 'test'):
             nodes[0].keypoolrefill(6)
         wi = nodes[0].getwalletinfo()
-        assert_equal(wi['keypoolsize_hd_internal'], 24)
-        assert_equal(wi['keypoolsize'], 24)
+        # BTCQ: 5 descriptor types (with mldsa), so 30
+        assert_equal(wi['keypoolsize_hd_internal'], 30)
+        assert_equal(wi['keypoolsize'], 30)
 
         # drain the internal keys
         nodes[0].getrawchangeaddress()
@@ -141,8 +142,9 @@ class KeyPoolTest(BitcoinTestFramework):
         with WalletUnlock(nodes[0], 'test'):
             nodes[0].keypoolrefill(100)
             wi = nodes[0].getwalletinfo()
-            assert_equal(wi['keypoolsize_hd_internal'], 400)
-            assert_equal(wi['keypoolsize'], 400)
+            # BTCQ: 5 descriptor types (with mldsa)
+            assert_equal(wi['keypoolsize_hd_internal'], 500)
+            assert_equal(wi['keypoolsize'], 500)
 
         # create a blank wallet
         nodes[0].createwallet(wallet_name='w2', blank=True, disable_private_keys=True)

@@ -3,12 +3,14 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <algorithm>
+#include <chainparams.h>
 #include <common/args.h>
 #include <common/messages.h>
 #include <common/system.h>
 #include <consensus/amount.h>
 #include <consensus/validation.h>
 #include <interfaces/chain.h>
+#include <key_io.h>
 #include <node/types.h>
 #include <numeric>
 #include <policy/policy.h>
@@ -247,8 +249,9 @@ static OutputType GetOutputType(TxoutType type, bool is_from_p2sh)
 {
     switch (type) {
         case TxoutType::WITNESS_V1_TAPROOT:
-        case TxoutType::WITNESS_V2_MLDSA:
             return OutputType::BECH32M;
+        case TxoutType::WITNESS_V2_MLDSA:
+            return OutputType::MLDSA;
         case TxoutType::WITNESS_V0_KEYHASH:
         case TxoutType::WITNESS_V0_SCRIPTHASH:
             if (is_from_p2sh) return OutputType::P2SH_SEGWIT;
@@ -1091,6 +1094,10 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     ReserveDestination reservedest(&wallet, change_type);
     unsigned int outputs_to_subtract_fee_from = 0; // The number of outputs which we are subtracting the fee from
     for (const auto& recipient : vecSend) {
+        // BTCQ: where every output must be post-quantum, refuse here rather than have the network reject it.
+        if (Params().GetConsensus().pq_only_outputs && !GetScriptForDestination(recipient.dest).IsPostQuantumOutput()) {
+            return util::Error{strprintf(_("Address %s cannot receive coins on this network: only P2MLDSA (post-quantum) addresses can"), EncodeDestination(recipient.dest))};
+        }
         if (IsDust(recipient, wallet.chain().relayDustFee())) {
             return util::Error{_("Transaction amount too small")};
         }

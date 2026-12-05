@@ -258,6 +258,9 @@ public:
     // Return whether the wallet contains a Taproot scriptPubKeyMan
     virtual bool taprootEnabled() = 0;
 
+    //! BTCQ: whether the wallet has an active ML-DSA (P2MLDSA) descriptor.
+    virtual bool mldsaEnabled() = 0;
+
     // Return whether wallet uses an external signer.
     virtual bool hasExternalSigner() = 0;
 

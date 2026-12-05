@@ -148,6 +148,12 @@ public:
 };
 
 WalletDescriptor GenerateWalletDescriptor(const CExtPubKey& master_key, const OutputType& output_type, bool internal);
+
+//! BTCQ: make the mldsa(KEY/*) descriptor of a wallet, where KEY is the private key at
+//!  m/7333h/{0h mainnet, 1h test chains}/0h/{0h receive, 1h change} from master_key.
+//!  Every step is hardened, so KEY cannot be computed from any xpub the wallet shows.
+//!  Returns the descriptor and KEY, which the wallet must store.
+std::pair<WalletDescriptor, CKey> GenerateMLDSAWalletDescriptor(const CExtKey& master_key, bool internal);
 } // namespace wallet
 
 #endif // BITCOIN_WALLET_WALLETUTIL_H

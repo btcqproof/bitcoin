@@ -157,6 +157,7 @@ public:
         DeploymentOptions dep_opts{};
         bool fastprune{false};
         bool enforce_bip94{false};
+        bool pq_only_outputs{false}; //!< BTCQ: apply the mainnet rule that every output is post-quantum
     };
 
     struct MainNetOptions {

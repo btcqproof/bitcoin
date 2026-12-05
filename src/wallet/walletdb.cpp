@@ -57,6 +57,7 @@ const std::string VERSION{"version"};
 const std::string WALLETDESCRIPTOR{"walletdescriptor"};
 const std::string WALLETDESCRIPTORCACHE{"walletdescriptorcache"};
 const std::string WALLETDESCRIPTORLHCACHE{"walletdescriptorlhcache"};
+const std::string WALLETDESCRIPTORMLDSACACHE{"walletdescriptormldsacache"}; // BTCQ
 const std::string WALLETDESCRIPTORCKEY{"walletdescriptorckey"};
 const std::string WALLETDESCRIPTORKEY{"walletdescriptorkey"};
 const std::string WATCHMETA{"watchmeta"};
@@ -283,6 +284,11 @@ bool WalletBatch::WriteDescriptorCacheItems(const uint256& desc_id, const Descri
     }
     for (const auto& lh_xpub_pair : cache.GetCachedLastHardenedExtPubKeys()) {
         if (!WriteDescriptorLastHardenedCache(lh_xpub_pair.second, desc_id, lh_xpub_pair.first)) {
+            return false;
+        }
+    }
+    for (const auto& [der_index, program] : cache.GetCachedMLDSAPrograms()) {
+        if (!WriteIC(std::make_pair(std::make_pair(DBKeys::WALLETDESCRIPTORMLDSACACHE, desc_id), der_index), program)) {
             return false;
         }
     }
@@ -835,6 +841,22 @@ static DBErrors LoadDescriptorWalletRecords(CWallet* pwallet, DatabaseBatch& bat
             return DBErrors::LOAD_OK;
         });
         result = std::max(result, lh_cache_res.m_result);
+
+        // BTCQ: get the P2MLDSA programs of mldsa() descriptors
+        prefix = PrefixStream(DBKeys::WALLETDESCRIPTORMLDSACACHE, id);
+        LoadResult mldsa_cache_res = LoadRecords(pwallet, batch, DBKeys::WALLETDESCRIPTORMLDSACACHE, prefix,
+            [&id, &cache] (CWallet* pwallet, DataStream& key, DataStream& value, std::string& err) {
+            uint256 desc_id;
+            uint32_t der_index;
+            key >> desc_id;
+            assert(desc_id == id);
+            key >> der_index;
+            uint256 program;
+            value >> program;
+            cache.CacheMLDSAProgram(der_index, program);
+            return DBErrors::LOAD_OK;
+        });
+        result = std::max(result, mldsa_cache_res.m_result);
 
         // Set the cache to the WalletDescriptor
         desc->cache = cache;

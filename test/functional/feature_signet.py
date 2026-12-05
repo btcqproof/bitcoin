@@ -87,15 +87,15 @@ class SignetBasicTest(BitcoinTestFramework):
         check_getmininginfo(node_idx=3, signet_idx=1)
         check_getmininginfo(node_idx=4, signet_idx=2)
 
-        self.generate(self.nodes[0], 1, sync_fun=self.no_op)
+        # BTCQ signet accepts only P2MLDSA and OP_RETURN outputs: mine the reward to an OP_RETURN.
+        self.generatetodescriptor(self.nodes[0], 1, "raw(6a)", sync_fun=self.no_op)
 
         self.log.info("pregenerated signet blocks check")
 
-        height = 0
-        for block in signet_blocks:
-            assert_equal(self.nodes[2].submitblock(block), None)
-            height += 1
-            assert_equal(self.nodes[2].getblockcount(), height)
+        # These blocks carry valid signet solutions but pay to P2WPKH, which BTCQ signet does
+        # not accept: the solution check passes and the post-quantum output rule rejects them.
+        assert_equal(self.nodes[2].submitblock(signet_blocks[0]), 'bad-txns-non-pq-output')
+        assert_equal(self.nodes[2].getblockcount(), 0)
 
         self.log.info("pregenerated signet blocks check (incompatible solution)")
 

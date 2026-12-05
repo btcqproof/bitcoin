@@ -12,6 +12,7 @@
 #include <pubkey.h>
 #include <script/keyorigin.h>
 #include <script/script.h>
+#include <support/allocators/secure.h>
 #include <sync.h>
 #include <uint256.h>
 
@@ -163,6 +164,9 @@ public:
  */
 std::optional<std::vector<std::tuple<int, std::vector<unsigned char>, int>>> InferTaprootTree(const TaprootSpendData& spenddata, const XOnlyPubKey& output);
 
+/** BTCQ: the secret 32-byte seed an ML-DSA-65 key pair is generated from (FIPS 204 xi). */
+using MLDSASeed = std::vector<unsigned char, secure_allocator<unsigned char>>;
+
 /** An interface to be implemented by keystores that support signing. */
 class SigningProvider
 {
@@ -181,6 +185,10 @@ public:
     virtual void SetMuSig2SecNonce(const uint256& id, MuSig2SecNonce&& nonce) const {}
     virtual std::optional<std::reference_wrapper<MuSig2SecNonce>> GetMuSig2SecNonce(const uint256& session_id) const { return std::nullopt; }
     virtual void DeleteMuSig2Session(const uint256& session_id) const {}
+    /** BTCQ: whether this provider can solve the P2MLDSA output with this 32-byte program. */
+    virtual bool HaveMLDSAProgram(const uint256& program) const { return false; }
+    /** BTCQ: the key generation seed for the P2MLDSA output with this program. */
+    virtual bool GetMLDSASeed(const uint256& program, MLDSASeed& seed) const { return false; }
 
     bool GetKeyByXOnly(const XOnlyPubKey& pubkey, CKey& key) const
     {
@@ -229,6 +237,8 @@ public:
     void SetMuSig2SecNonce(const uint256& id, MuSig2SecNonce&& nonce) const override;
     std::optional<std::reference_wrapper<MuSig2SecNonce>> GetMuSig2SecNonce(const uint256& session_id) const override;
     void DeleteMuSig2Session(const uint256& session_id) const override;
+    bool HaveMLDSAProgram(const uint256& program) const override;
+    bool GetMLDSASeed(const uint256& program, MLDSASeed& seed) const override;
 };
 
 struct FlatSigningProvider final : public SigningProvider
@@ -240,6 +250,8 @@ struct FlatSigningProvider final : public SigningProvider
     std::map<XOnlyPubKey, TaprootBuilder> tr_trees; /** Map from output key to Taproot tree (which can then make the TaprootSpendData */
     std::map<CPubKey, std::vector<CPubKey>> aggregate_pubkeys; /** MuSig2 aggregate pubkeys */
     std::map<uint256, MuSig2SecNonce>* musig2_secnonces{nullptr};
+    std::set<uint256> mldsa_programs; /** BTCQ: P2MLDSA programs this provider can solve (public) */
+    std::map<uint256, MLDSASeed> mldsa_seeds; /** BTCQ: P2MLDSA program -> key generation seed (secret) */
 
     bool GetCScript(const CScriptID& scriptid, CScript& script) const override;
     bool GetPubKey(const CKeyID& keyid, CPubKey& pubkey) const override;
@@ -253,6 +265,8 @@ struct FlatSigningProvider final : public SigningProvider
     void SetMuSig2SecNonce(const uint256& id, MuSig2SecNonce&& nonce) const override;
     std::optional<std::reference_wrapper<MuSig2SecNonce>> GetMuSig2SecNonce(const uint256& session_id) const override;
     void DeleteMuSig2Session(const uint256& session_id) const override;
+    bool HaveMLDSAProgram(const uint256& program) const override;
+    bool GetMLDSASeed(const uint256& program, MLDSASeed& seed) const override;
 
     FlatSigningProvider& Merge(FlatSigningProvider&& b) LIFETIMEBOUND;
 };
@@ -346,6 +360,8 @@ public:
     bool GetKey(const CKeyID& keyid, CKey& key) const override;
     bool GetTaprootSpendData(const XOnlyPubKey& output_key, TaprootSpendData& spenddata) const override;
     bool GetTaprootBuilder(const XOnlyPubKey& output_key, TaprootBuilder& builder) const override;
+    bool HaveMLDSAProgram(const uint256& program) const override;
+    bool GetMLDSASeed(const uint256& program, MLDSASeed& seed) const override;
 };
 
 #endif // BITCOIN_SCRIPT_SIGNINGPROVIDER_H

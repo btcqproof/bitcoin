@@ -10,6 +10,7 @@
 #include <addresstype.h>
 #include <blockfilter.h>
 #include <chain.h>
+#include <chainparams.h>
 #include <coins.h>
 #include <common/args.h>
 #include <common/messages.h>
@@ -2295,6 +2296,11 @@ SigningResult CWallet::SignMessage(const std::string& message, const PKHash& pkh
 
 OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& change_type, const std::vector<CRecipient>& vecSend) const
 {
+    // BTCQ: where every output must be post-quantum, change can only be P2MLDSA.
+    if (Params().GetConsensus().pq_only_outputs) {
+        return OutputType::MLDSA;
+    }
+
     // If -changetype is specified, always use that change type.
     if (change_type) {
         return *change_type;
@@ -2305,13 +2311,16 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
         return OutputType::LEGACY;
     }
 
+    bool any_mldsa{false};
     bool any_tr{false};
     bool any_wpkh{false};
     bool any_sh{false};
     bool any_pkh{false};
 
     for (const auto& recipient : vecSend) {
-        if (std::get_if<WitnessV1Taproot>(&recipient.dest)) {
+        if (OutputTypeFromDestination(recipient.dest) == OutputType::MLDSA) {
+            any_mldsa = true;
+        } else if (std::get_if<WitnessV1Taproot>(&recipient.dest)) {
             any_tr = true;
         } else if (std::get_if<WitnessV0KeyHash>(&recipient.dest)) {
             any_wpkh = true;
@@ -2322,6 +2331,10 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
         }
     }
 
+    // BTCQ: change to a P2MLDSA address when paying one, so the change is quantum-safe too.
+    if (any_mldsa && GetScriptPubKeyMan(OutputType::MLDSA, /*internal=*/true)) {
+        return OutputType::MLDSA;
+    }
     const bool has_bech32m_spkman(GetScriptPubKeyMan(OutputType::BECH32M, /*internal=*/true));
     if (has_bech32m_spkman && any_tr) {
         // Currently tr is the only type supported by the BECH32M spkman
@@ -3016,6 +3029,9 @@ bool CWallet::LoadWalletArgs(std::shared_ptr<CWallet> wallet, const WalletContex
             return false;
         }
         wallet->m_default_address_type = parsed.value();
+    } else if (Params().GetConsensus().pq_only_outputs) {
+        // BTCQ: where every output must be post-quantum, only P2MLDSA addresses can receive coins.
+        wallet->m_default_address_type = OutputType::MLDSA;
     }
 
     if (!args.GetArg("-changetype", "").empty()) {
@@ -3650,8 +3666,12 @@ DescriptorScriptPubKeyMan& CWallet::SetupDescriptorScriptPubKeyMan(WalletBatch& 
 void CWallet::SetupDescriptorScriptPubKeyMans(WalletBatch& batch, const CExtKey& master_key)
 {
     AssertLockHeld(cs_wallet);
+    // BTCQ: where every output must be post-quantum (mainnet), other address types could never
+    // receive coins, so a wallet gets only its mldsa() descriptors.
+    const bool pq_only{Params().GetConsensus().pq_only_outputs};
     for (bool internal : {false, true}) {
         for (OutputType t : OUTPUT_TYPES) {
+            if (pq_only && t != OutputType::MLDSA) continue;
             SetupDescriptorScriptPubKeyMan(batch, master_key, t, internal);
         }
     }

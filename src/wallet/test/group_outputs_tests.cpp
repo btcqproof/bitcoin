@@ -12,7 +12,8 @@
 #include <boost/test/unit_test.hpp>
 
 namespace wallet {
-BOOST_FIXTURE_TEST_SUITE(group_outputs_tests, TestingSetup)
+// BTCQ: regtest, where wallets still have the Bitcoin address types this test uses
+BOOST_FIXTURE_TEST_SUITE(group_outputs_tests, RegTestingSetup)
 
 static int nextLockTime = 0;
 

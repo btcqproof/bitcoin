@@ -48,6 +48,9 @@ class WalletGetHDKeyTest(BitcoinTestFramework):
 
         descs = wallet.listdescriptors(True)
         for desc in descs["descriptors"]:
+            # BTCQ: mldsa() descriptors hold a hardened child key (WIF), not the xprv
+            if desc["desc"].startswith("mldsa("):
+                continue
             assert xprv in desc["desc"]
 
         self.log.info("HD pubkey can be retrieved from encrypted wallets")
@@ -68,6 +71,8 @@ class WalletGetHDKeyTest(BitcoinTestFramework):
             xpub_info = wallet.gethdkeys(active_only=True, private=True)[0]
             assert_not_equal(xpub_info["xprv"], xprv)
             for desc in wallet.listdescriptors(True)["descriptors"]:
+                if desc["desc"].startswith("mldsa("):
+                    continue  # BTCQ: holds a hardened child key, not the xprv
                 if desc["active"]:
                     # After encrypting, HD key was rotated and should appear in all active descriptors
                     assert xpub_info["xprv"] in desc["desc"]

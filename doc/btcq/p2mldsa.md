@@ -1,6 +1,6 @@
 # P2MLDSA: post-quantum outputs for BTCQ
 
-Status: **draft, implemented in consensus, not audited.** Wallet support is not done yet.
+Status: **draft, implemented in consensus and in the wallet, not audited.**
 
 ## Summary
 
@@ -64,7 +64,7 @@ string both separate these signatures from every other use of the same bytes.
 
 1. `SCRIPT_VERIFY_MLDSA` is enforced for every block from genesis (`GetBlockScriptFlags`) and
    is part of `MANDATORY_SCRIPT_VERIFY_FLAGS`.
-2. `Consensus::Params::pq_only_outputs` (true on BTCQ mainnet): every output of every
+2. `Consensus::Params::pq_only_outputs` (true on BTCQ mainnet, testnet, testnet4 and signet): every output of every
    transaction in a block, coinbase included, must satisfy `CScript::IsPostQuantumOutput()`:
    it must be P2MLDSA or start with `OP_RETURN`. Otherwise the block is invalid
    (`bad-txns-non-pq-output`). The mempool applies the same rule.
@@ -73,8 +73,9 @@ Since the genesis output is `OP_RETURN` and rule 2 holds from block 1, every spe
 on mainnet is P2MLDSA. ECDSA and Schnorr code stays in the node. It can only ever be
 reached on test chains where `pq_only_outputs` is off.
 
-Regtest and the test networks keep `pq_only_outputs = false` for now, so that the
-inherited Bitcoin Core test suite keeps working.
+The test networks follow mainnet, so what is tried there is what mainnet runs. Only regtest
+keeps `pq_only_outputs = false`, so that the inherited Bitcoin Core test suite keeps working.
+On regtest, `-test=pqonly` turns the rule on.
 
 ## Sizes and fees
 
@@ -103,6 +104,63 @@ on Module-LWE are found later. ML-DSA-65 gives a clearly larger margin than ML-D
 more bytes, which suits a chain whose purpose is long-term safety. Other schemes can still be
 added later as new witness versions.
 
+## Wallet
+
+### Descriptors
+
+The wallet keeps P2MLDSA keys in a new descriptor, `mldsa()`:
+
+| Form | Meaning |
+|---|---|
+| `mldsa(WIF/*)`, `mldsa(WIF/n)` | private form: a ranged descriptor, or key number `n` |
+| `mldsa(KEYID/*)`, `mldsa(KEYID/n)` | public form: `KEYID` is the hex hash160 of the WIF key's secp256k1 public key |
+| `mldsa(PROGRAM)` | one output, given by its 64-hex-character program, its key held elsewhere. `InferDescriptor` gives this form for an output the wallet can solve. |
+
+Key number `i` is the ML-DSA-65 key pair generated (FIPS 204 `KeyGen_internal`) from the seed
+
+```
+seed_i = TaggedHash("BTCQ/MLDSAKeyDerive", secret || ser32le(i))
+```
+
+where `secret` is the 32 bytes of the WIF key. The secp256k1 public key of that secret never
+appears: the public form shows only its hash160. ML-DSA has no public derivation, so new
+addresses can only be derived with the secret. The wallet stores the program of every key it
+derived (`walletdescriptormldsacache` records), so it lists and recognises its addresses
+without the secret, even when it is locked. A watch-only wallet cannot import a ranged public
+`mldsa()` descriptor: it would have no way to derive the addresses.
+
+### New wallets
+
+Where `pq_only_outputs` holds (every network but regtest), a new wallet gets **only** two
+`mldsa()` descriptors, for receiving and change: any other address type could never receive
+coins, so the wallet does not offer one, and `createwalletdescriptor` refuses other types.
+On regtest a new wallet also gets the four Bitcoin types (`pkh`, `sh(wpkh)`, `wpkh`, `tr`),
+which the inherited tests use. The secret of
+each is the BIP32 private key at `m/7333h/{0h mainnet, 1h test chains}/0h/{0h receive, 1h change}`
+of the wallet seed. Every step is hardened, so it cannot be computed from any xpub the wallet
+shows. The output type is `mldsa`: `getnewaddress "" mldsa`, `-addresstype=mldsa`.
+
+Where `pq_only_outputs` holds (every network but regtest, or regtest with `-test=pqonly`):
+
+- `mldsa` is the default address type, and change is always P2MLDSA, whatever `-changetype` says.
+- The wallet refuses to pay any address that is not P2MLDSA, with an error, instead of making a
+  transaction the network would reject.
+
+Elsewhere, change is P2MLDSA when one of the payments goes to a P2MLDSA address.
+
+### GUI
+
+The Receive tab lists "ML-DSA (post-quantum)" first and selects it, on every network. Where
+`pq_only_outputs` holds it is the only choice. Payment links use the `btcq:` scheme.
+
+### Signing
+
+`SignStep` solves P2MLDSA with `BaseSignatureCreator::CreateMLDSASig`, which regenerates the key
+pair from the seed (`SigningProvider::GetMLDSASeed`) and signs with fresh randomness (hedged
+signing). It works for `sendtoaddress`, `send`, `signrawtransactionwithwallet` and PSBT. In a
+PSBT, P2MLDSA inputs default to `SIGHASH_DEFAULT`, as taproot inputs do, giving a 3,309-byte
+signature. Fee estimation counts the largest witness items, 5,268 bytes (a 3,310-byte signature with a sighash byte, the key, and two 3-byte lengths), as `MaxSatisfactionWeight`.
+
 ## Implementation
 
 - `src/crypto/mldsa65/`: ML-DSA-65 vendored from PQClean (public domain). See its README for
@@ -112,6 +170,10 @@ added later as new witness versions.
   `CheckMLDSASignature`, and `SignatureHashSchnorr` with `SigVersion::MLDSA`.
 - `src/script/solver.cpp`: `TxoutType::WITNESS_V2_MLDSA`.
 - `src/validation.cpp`: the `pq_only_outputs` rule in `ContextualCheckBlock` and in mempool `PreChecks`.
+- `src/script/descriptor.cpp`: `MLDSADescriptor`, its parser and inference; `DescriptorCache` programs.
+- `src/script/sign.cpp`: `CreateMLDSASig`, and P2MLDSA in `SignStep` and `ProduceSignature`.
+- `src/wallet/`: the `mldsa` output type, wallet setup (`GenerateMLDSAWalletDescriptor`), change
+  and recipient rules, and the program cache records in the wallet database.
 - Tests: `src/test/mldsa65_tests.cpp`, which checks known answers against an independent
   implementation (dilithium-py), and `src/test/p2mldsa_tests.cpp`.
 
@@ -122,6 +184,7 @@ added later as new witness versions.
 | `test_bitcoin --run_test=mldsa65_tests` | pass (known answers match dilithium-py) |
 | `test_bitcoin --run_test=p2mldsa_tests` | pass |
 | `test/functional/feature_p2mldsa.py` | pass: mines to P2MLDSA, spends with an ML-DSA signature made by dilithium-py, rejects 8 kinds of bad witness. A real spend with 1 input, 1 P2MLDSA output and 1 OP_RETURN output is 5,706 WU (1,427 vbytes). |
+| `test/functional/wallet_p2mldsa.py` | pass: addresses, a wallet spend (5,818 WU, 1,455 vbytes, with the fee exactly as estimated), restart, encryption, PSBT, restore from a descriptor backup, and the `-test=pqonly` rules. |
 | `script_tests`, `transaction_tests` | pass |
 
 These inherited unit tests fail because their fixed data assumes Bitcoin **mainnet**
@@ -134,9 +197,8 @@ They need their test data regenerated, or need to run on regtest:
 
 ## Not done yet
 
-- Wallet: keys, descriptors (`mldsa(...)`), signing in `SignStep` and PSBT, and address generation.
 - A signature cache for ML-DSA verification (`CachingTransactionSignatureChecker`).
-- Functional tests and a regtest switch for `pq_only_outputs`.
-- A `generatetoaddress` / mining path for P2MLDSA coinbase outputs on mainnet.
+- Mining software support: `getblocktemplate` users must put the coinbase reward in a P2MLDSA output.
+- PSBT fields for partial P2MLDSA data (only complete signatures are stored today), and hardware wallet support.
 - Choosing block weight and fee policy for the larger witnesses.
 - An external review of all of the above.

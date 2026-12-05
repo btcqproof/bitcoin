@@ -8,6 +8,7 @@
 #include <attributes.h>
 #include <consensus/consensus.h>
 #include <crypto/hex_base.h>
+#include <crypto/mldsa65.h>
 #include <crypto/sha256.h>
 #include <hash.h>
 #include <key.h>
@@ -22,6 +23,7 @@
 #include <script/script.h>
 #include <script/signingprovider.h>
 #include <script/solver.h>
+#include <support/cleanse.h>
 #include <serialize.h>
 #include <tinyformat.h>
 #include <uint256.h>
@@ -923,7 +925,7 @@ public:
     }
 
     // NOLINTNEXTLINE(misc-no-recursion)
-    bool IsRange() const final
+    bool IsRange() const override
     {
         for (const auto& pubkey : m_pubkey_args) {
             if (pubkey->IsRange()) return true;
@@ -1049,18 +1051,18 @@ public:
         return true;
     }
 
-    bool Expand(int pos, const SigningProvider& provider, std::vector<CScript>& output_scripts, FlatSigningProvider& out, DescriptorCache* write_cache = nullptr) const final
+    bool Expand(int pos, const SigningProvider& provider, std::vector<CScript>& output_scripts, FlatSigningProvider& out, DescriptorCache* write_cache = nullptr) const override
     {
         return ExpandHelper(pos, provider, nullptr, output_scripts, out, write_cache);
     }
 
-    bool ExpandFromCache(int pos, const DescriptorCache& read_cache, std::vector<CScript>& output_scripts, FlatSigningProvider& out) const final
+    bool ExpandFromCache(int pos, const DescriptorCache& read_cache, std::vector<CScript>& output_scripts, FlatSigningProvider& out) const override
     {
         return ExpandHelper(pos, DUMMY_SIGNING_PROVIDER, &read_cache, output_scripts, out, nullptr);
     }
 
     // NOLINTNEXTLINE(misc-no-recursion)
-    void ExpandPrivate(int pos, const SigningProvider& provider, FlatSigningProvider& out) const final
+    void ExpandPrivate(int pos, const SigningProvider& provider, FlatSigningProvider& out) const override
     {
         for (const auto& p : m_pubkey_args) {
             p->GetPrivKey(pos, provider, out);
@@ -1182,6 +1184,129 @@ public:
     std::unique_ptr<DescriptorImpl> Clone() const override
     {
         return std::make_unique<AddressDescriptor>(m_destination);
+    }
+};
+
+//! BTCQ: a parsed mldsa() descriptor, for P2MLDSA outputs (witness v2, ML-DSA-65).
+//!
+//!  mldsa(KEY/*), mldsa(KEY/n): key i (or n) has the ML-DSA-65 key generation seed
+//!      TaggedHash("BTCQ/MLDSAKeyDerive", secret || ser32le(i)),
+//!  where KEY is the 32-byte secret as WIF (private form) or the hex hash160 of its secp256k1
+//!  public key (public form). That public key itself never appears anywhere, so a quantum
+//!  computer has nothing to attack. ML-DSA has no public derivation, so addresses can be derived only with
+//!  the secret; the wallet caches the programs it derived (DescriptorCache::CacheMLDSAProgram).
+//!  mldsa(PROGRAM): one P2MLDSA output given by its 32-byte program, in hex, key held elsewhere.
+//!  This is what InferDescriptor returns for an output a provider can solve.
+//!
+class MLDSADescriptor final : public DescriptorImpl
+{
+    std::optional<CKeyID> m_key_id;
+    bool m_ranged{false};
+    uint32_t m_index{0};
+    uint256 m_program;
+
+    uint32_t DerivationIndex(int pos) const { return m_ranged ? static_cast<uint32_t>(pos) : m_index; }
+
+    std::string PathString() const { return m_ranged ? "/*" : strprintf("/%u", m_index); }
+
+    /** Derive the seed of key index, if provider has the secret. */
+    bool DeriveSeed(const SigningProvider& provider, uint32_t index, MLDSASeed& seed) const
+    {
+        CKey key;
+        if (!m_key_id || !provider.GetKey(*m_key_id, key)) return false;
+        HashWriter hw{TaggedHash("BTCQ/MLDSAKeyDerive")};
+        hw.write(std::span<const std::byte>{key.begin(), key.end()});
+        hw << index;
+        uint256 hash = hw.GetSHA256();
+        seed.assign(hash.begin(), hash.end());
+        memory_cleanse(hash.data(), hash.size());
+        return true;
+    }
+
+    // Unused: Expand and ExpandFromCache are overridden.
+    std::vector<CScript> MakeScripts(const std::vector<CPubKey>&, std::span<const CScript>, FlatSigningProvider&) const override { return {}; }
+
+public:
+    MLDSADescriptor(const CKeyID& key_id, bool ranged, uint32_t index) : DescriptorImpl({}, "mldsa"), m_key_id(key_id), m_ranged(ranged), m_index(index) {}
+    explicit MLDSADescriptor(const uint256& program) : DescriptorImpl({}, "mldsa"), m_program(program) {}
+
+    /** The program (SHA256 of the ML-DSA-65 public key) of the key made from seed. */
+    static uint256 ProgramFromSeed(const MLDSASeed& seed)
+    {
+        std::vector<uint8_t> pubkey(mldsa65::PUBKEY_SIZE);
+        std::vector<uint8_t, secure_allocator<uint8_t>> seckey(mldsa65::SECKEY_SIZE);
+        mldsa65::KeyGen(std::span<const uint8_t, mldsa65::SEED_SIZE>{seed.data(), mldsa65::SEED_SIZE},
+                        std::span<uint8_t, mldsa65::PUBKEY_SIZE>{pubkey.data(), mldsa65::PUBKEY_SIZE},
+                        std::span<uint8_t, mldsa65::SECKEY_SIZE>{seckey.data(), mldsa65::SECKEY_SIZE});
+        uint256 program;
+        CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(program.begin());
+        return program;
+    }
+
+    bool IsRange() const override { return m_ranged; }
+    bool IsSolvable() const override { return true; }
+    bool IsSingleType() const final { return true; }
+    bool CanSelfExpand() const override { return !m_key_id.has_value(); }
+    bool HavePrivateKeys(const SigningProvider& provider) const override { return m_key_id && provider.HaveKey(*m_key_id); }
+
+    bool ToStringHelper(const SigningProvider* arg, std::string& out, const StringType type, const DescriptorCache* cache = nullptr) const override
+    {
+        if (!m_key_id) {
+            out = "mldsa(" + HexStr(m_program) + ")";
+            return type != StringType::PRIVATE;
+        }
+        CKey key;
+        if (type == StringType::PRIVATE && arg && arg->GetKey(*m_key_id, key)) {
+            out = "mldsa(" + EncodeSecret(key) + PathString() + ")";
+            return true;
+        }
+        out = "mldsa(" + HexStr(*m_key_id) + PathString() + ")";
+        return type != StringType::PRIVATE;
+    }
+
+    bool Expand(int pos, const SigningProvider& provider, std::vector<CScript>& output_scripts, FlatSigningProvider& out, DescriptorCache* write_cache = nullptr) const override
+    {
+        uint256 program{m_program};
+        if (m_key_id) {
+            MLDSASeed seed;
+            if (!DeriveSeed(provider, DerivationIndex(pos), seed)) return false;
+            program = ProgramFromSeed(seed);
+            if (write_cache) write_cache->CacheMLDSAProgram(DerivationIndex(pos), program);
+        }
+        output_scripts = Vector(GetScriptForDestination(WitnessUnknown{2, std::vector<unsigned char>(program.begin(), program.end())}));
+        out.mldsa_programs.insert(program);
+        return true;
+    }
+
+    bool ExpandFromCache(int pos, const DescriptorCache& read_cache, std::vector<CScript>& output_scripts, FlatSigningProvider& out) const override
+    {
+        uint256 program{m_program};
+        if (m_key_id && !read_cache.GetCachedMLDSAProgram(DerivationIndex(pos), program)) return false;
+        output_scripts = Vector(GetScriptForDestination(WitnessUnknown{2, std::vector<unsigned char>(program.begin(), program.end())}));
+        out.mldsa_programs.insert(program);
+        return true;
+    }
+
+    void ExpandPrivate(int pos, const SigningProvider& provider, FlatSigningProvider& out) const override
+    {
+        MLDSASeed seed;
+        if (!DeriveSeed(provider, DerivationIndex(pos), seed)) return;
+        out.mldsa_seeds.emplace(ProgramFromSeed(seed), std::move(seed));
+    }
+
+    std::optional<OutputType> GetOutputType() const override { return OutputType::MLDSA; }
+    std::optional<int64_t> ScriptSize() const override { return 1 + 1 + 32; }
+    std::optional<int64_t> MaxSatisfactionWeight(bool) const override
+    {
+        // Witness items, each with a 3-byte length: the signature with a sighash byte, and the public key.
+        return 3 + mldsa65::SIGNATURE_SIZE + 1 + 3 + mldsa65::PUBKEY_SIZE;
+    }
+    std::optional<int64_t> MaxSatisfactionElems() const override { return 2; }
+
+    std::unique_ptr<DescriptorImpl> Clone() const override
+    {
+        if (m_key_id) return std::make_unique<MLDSADescriptor>(*m_key_id, m_ranged, m_index);
+        return std::make_unique<MLDSADescriptor>(m_program);
     }
 };
 
@@ -2698,6 +2823,48 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
         error = "Can only have unused at top level";
         return {};
     }
+    if (ctx == ParseScriptContext::TOP && Func("mldsa", expr)) {
+        // BTCQ: mldsa(KEY/*), mldsa(KEY/n) or mldsa(PROGRAM). See MLDSADescriptor.
+        const std::string arg(expr.begin(), expr.end());
+        const auto slash = arg.find('/');
+        const std::string key_str = arg.substr(0, slash);
+        if (slash == std::string::npos) {
+            if (key_str.size() != 64 || !IsHex(key_str)) {
+                error = "mldsa(): expected KEY/* or KEY/n, or a 64-character hex program";
+                return {};
+            }
+            ret.emplace_back(std::make_unique<MLDSADescriptor>(uint256{ParseHex(key_str)}));
+            return ret;
+        }
+        const std::string path = arg.substr(slash + 1);
+        bool ranged = path == "*";
+        uint32_t index{0};
+        if (!ranged) {
+            const auto n = ToIntegral<uint32_t>(path);
+            if (!n || *n >= 0x80000000UL) {
+                error = strprintf("mldsa(): index '%s' must be * or a number below 2^31", path);
+                return {};
+            }
+            index = *n;
+        }
+        CKeyID key_id;
+        if (key_str.size() == 40 && IsHex(key_str)) {
+            key_id = CKeyID{uint160{ParseHex(key_str)}};
+        } else {
+            CKey key = DecodeSecret(key_str);
+            if (!key.IsValid()) {
+                error = "mldsa(): key must be a WIF private key or a 40-character hex key id";
+                return {};
+            }
+            key_id = key.GetPubKey().GetID();
+            out.keys.emplace(key_id, key);
+        }
+        ret.emplace_back(std::make_unique<MLDSADescriptor>(key_id, ranged, index));
+        return ret;
+    } else if (Func("mldsa", expr)) {
+        error = "Can only have mldsa() at top level";
+        return {};
+    }
     if (ctx == ParseScriptContext::TOP && Func("raw", expr)) {
         std::string str(expr.begin(), expr.end());
         if (!IsHex(str)) {
@@ -2882,6 +3049,10 @@ std::unique_ptr<DescriptorImpl> InferScript(const CScript& script, ParseScriptCo
             auto sub = InferScript(subscript, ParseScriptContext::P2WSH, provider);
             if (sub) return std::make_unique<WSHDescriptor>(std::move(sub));
         }
+    }
+    if (txntype == TxoutType::WITNESS_V2_MLDSA && ctx == ParseScriptContext::TOP) {
+        const uint256 program{data[0]};
+        if (provider.HaveMLDSAProgram(program)) return std::make_unique<MLDSADescriptor>(program);
     }
     if (txntype == TxoutType::WITNESS_V1_TAPROOT && ctx == ParseScriptContext::TOP) {
         // Extract x-only pubkey from output.
@@ -3110,7 +3281,31 @@ DescriptorCache DescriptorCache::MergeAndDiff(const DescriptorCache& other)
         CacheLastHardenedExtPubKey(lh_xpub_pair.first, lh_xpub_pair.second);
         diff.CacheLastHardenedExtPubKey(lh_xpub_pair.first, lh_xpub_pair.second);
     }
+    for (const auto& [der_index, program] : other.GetCachedMLDSAPrograms()) {
+        uint256 cached;
+        if (GetCachedMLDSAProgram(der_index, cached)) {
+            if (cached != program) {
+                throw std::runtime_error(std::string(__func__) + ": New cached ML-DSA program does not match already cached ML-DSA program");
+            }
+            continue;
+        }
+        CacheMLDSAProgram(der_index, program);
+        diff.CacheMLDSAProgram(der_index, program);
+    }
     return diff;
+}
+
+void DescriptorCache::CacheMLDSAProgram(uint32_t der_index, const uint256& program)
+{
+    m_mldsa_programs[der_index] = program;
+}
+
+bool DescriptorCache::GetCachedMLDSAProgram(uint32_t der_index, uint256& program) const
+{
+    const auto it = m_mldsa_programs.find(der_index);
+    if (it == m_mldsa_programs.end()) return false;
+    program = it->second;
+    return true;
 }
 
 ExtPubKeyMap DescriptorCache::GetCachedParentExtPubKeys() const

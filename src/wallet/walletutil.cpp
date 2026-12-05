@@ -7,6 +7,7 @@
 #include <chainparams.h>
 #include <common/args.h>
 #include <key_io.h>
+#include <script/descriptor.h>
 #include <util/log.h>
 
 namespace wallet {
@@ -59,6 +60,8 @@ WalletDescriptor GenerateWalletDescriptor(const CExtPubKey& master_key, const Ou
         desc_prefix = "tr(" + xpub + "/86h";
         break;
     }
+    case OutputType::MLDSA:
+        throw std::runtime_error("mldsa() descriptors are derived from a private key: use GenerateMLDSAWalletDescriptor");
     case OutputType::UNKNOWN: {
         // We should never have a DescriptorScriptPubKeyMan for an UNKNOWN OutputType,
         // so if we get to this point something is wrong
@@ -83,6 +86,21 @@ WalletDescriptor GenerateWalletDescriptor(const CExtPubKey& master_key, const Ou
     std::vector<std::unique_ptr<Descriptor>> desc = Parse(desc_str, keys, error, false);
     WalletDescriptor w_desc(std::move(desc.at(0)), creation_time, 0, 0, 0);
     return w_desc;
+}
+
+std::pair<WalletDescriptor, CKey> GenerateMLDSAWalletDescriptor(const CExtKey& master_key, bool internal)
+{
+    CExtKey key{master_key};
+    for (const uint32_t index : {7333U, Params().IsTestChain() ? 1U : 0U, 0U, internal ? 1U : 0U}) {
+        CExtKey child;
+        if (!key.Derive(child, index | 0x80000000U)) throw std::runtime_error("Unable to derive ML-DSA descriptor key");
+        key = child;
+    }
+    FlatSigningProvider keys;
+    std::string error;
+    std::vector<std::unique_ptr<Descriptor>> desc = Parse("mldsa(" + EncodeSecret(key.key) + "/*)", keys, error, false);
+    if (desc.size() != 1) throw std::runtime_error("Unable to make ML-DSA descriptor: " + error);
+    return {WalletDescriptor(std::move(desc.at(0)), GetTime(), 0, 0, 0), key.key};
 }
 
 void WalletDescriptor::UpdateFrom(const WalletDescriptor& other)

@@ -20,6 +20,7 @@ enum class OutputType {
     P2SH_SEGWIT,
     BECH32,
     BECH32M,
+    MLDSA, //!< BTCQ: P2MLDSA (witness v2, ML-DSA-65), bech32m address
     UNKNOWN,
 };
 
@@ -28,6 +29,7 @@ inline constexpr auto OUTPUT_TYPES = std::array{
     OutputType::P2SH_SEGWIT,
     OutputType::BECH32,
     OutputType::BECH32M,
+    OutputType::MLDSA,
 };
 
 std::optional<OutputType> ParseOutputType(std::string_view str);

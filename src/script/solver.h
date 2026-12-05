@@ -31,6 +31,7 @@ enum class TxoutType {
     WITNESS_V0_SCRIPTHASH,
     WITNESS_V0_KEYHASH,
     WITNESS_V1_TAPROOT,
+    WITNESS_V2_MLDSA, //!< BTCQ: witness v2, 32-byte SHA256 of an ML-DSA-44 public key
     WITNESS_UNKNOWN, //!< Only for Witness versions not already defined above
 };
 

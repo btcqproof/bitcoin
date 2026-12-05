@@ -103,6 +103,16 @@ std::string ScriptErrorString(const ScriptError serror)
             return "Invalid Schnorr signature hash type";
         case SCRIPT_ERR_SCHNORR_SIG:
             return "Invalid Schnorr signature";
+        case SCRIPT_ERR_MLDSA_WITNESS_SIZE:
+            return "P2MLDSA witness must have exactly two items (signature, public key)";
+        case SCRIPT_ERR_MLDSA_PUBKEY_SIZE:
+            return "Invalid ML-DSA public key size";
+        case SCRIPT_ERR_MLDSA_SIG_SIZE:
+            return "Invalid ML-DSA signature size";
+        case SCRIPT_ERR_MLDSA_SIG_HASHTYPE:
+            return "Invalid ML-DSA signature hash type";
+        case SCRIPT_ERR_MLDSA_SIG:
+            return "Invalid ML-DSA signature";
         case SCRIPT_ERR_TAPROOT_WRONG_CONTROL_SIZE:
             return "Invalid Taproot control block size";
         case SCRIPT_ERR_TAPSCRIPT_VALIDATION_WEIGHT:

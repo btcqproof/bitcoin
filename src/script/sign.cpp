@@ -655,6 +655,8 @@ static bool SignStep(const SigningProvider& provider, const BaseSignatureCreator
     case TxoutType::NONSTANDARD:
     case TxoutType::NULL_DATA:
     case TxoutType::WITNESS_UNKNOWN:
+    // BTCQ: P2MLDSA signing is not wired into the generic signer yet (see doc/btcq/p2mldsa.md).
+    case TxoutType::WITNESS_V2_MLDSA:
         return false;
     case TxoutType::PUBKEY:
         if (!CreateSig(creator, sigdata, provider, sig, CPubKey(vSolutions[0]), scriptPubKey, sigversion)) return false;

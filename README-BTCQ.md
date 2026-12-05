@@ -41,11 +41,12 @@ Run `--selftest` to check that the script reproduces Bitcoin's own genesis block
 
 ## Roadmap
 
-1. **Phase 1: fork setup** *(current)*. New genesis, network identity and branding.
-2. **Phase 2: post-quantum signatures.**
-   - A new witness version for post-quantum outputs, using ML-DSA (FIPS 204) and/or SLH-DSA (FIPS 205).
-   - Spending with ECDSA or Schnorr disabled on mainnet before launch.
-   - Block weight and fee rules adapted to the larger signatures.
+1. **Phase 1: fork setup** *(done)*. New genesis, network identity and branding.
+2. **Phase 2: post-quantum signatures** *(in progress)*.
+   - Done: ML-DSA-44 (NIST FIPS 204) in `src/crypto/mldsa44`, P2MLDSA outputs (witness v2) in
+     consensus, and the mainnet rule that every output must be P2MLDSA or OP_RETURN.
+     See [doc/btcq/p2mldsa.md](doc/btcq/p2mldsa.md).
+   - To do: wallet support, a signature cache, block weight and fee rules for the larger signatures.
 3. **Phase 3: public testnet**, with a block explorer, a wallet and seed nodes.
 4. **Phase 4: external security audit, then mainnet launch.**
 

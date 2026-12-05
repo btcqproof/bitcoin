@@ -5,6 +5,7 @@
 
 #include <script/interpreter.h>
 
+#include <crypto/mldsa44.h>
 #include <crypto/ripemd160.h>
 #include <crypto/sha1.h>
 #include <crypto/sha256.h>
@@ -409,6 +410,8 @@ static bool EvalChecksig(const valtype& sig, const valtype& pubkey, CScript::con
         return EvalChecksigTapscript(sig, pubkey, execdata, flags, checker, sigversion, serror, success);
     case SigVersion::TAPROOT:
         // Key path spending in Taproot has no script, so this is unreachable.
+    case SigVersion::MLDSA:
+        // BTCQ: P2MLDSA spends execute no script, so this is unreachable.
         break;
     }
     assert(false);
@@ -1426,7 +1429,8 @@ void PrecomputedTransactionData::Init(const T& txTo, std::vector<CTxOut>&& spent
     for (size_t inpos = 0; inpos < txTo.vin.size() && !(uses_bip143_segwit && uses_bip341_taproot); ++inpos) {
         if (!txTo.vin[inpos].scriptWitness.IsNull()) {
             if (m_spent_outputs_ready && m_spent_outputs[inpos].scriptPubKey.size() == 2 + WITNESS_V1_TAPROOT_SIZE &&
-                m_spent_outputs[inpos].scriptPubKey[0] == OP_1) {
+                (m_spent_outputs[inpos].scriptPubKey[0] == OP_1 || m_spent_outputs[inpos].scriptPubKey[0] == OP_2)) {
+                // BTCQ: witness v2 (P2MLDSA) spends use the BIP341-style signature hash as well.
                 // Treat every witness-bearing spend with 34-byte scriptPubKey that starts with OP_1 as a Taproot
                 // spend. This only works if spent_outputs was provided as well, but if it wasn't, actual validation
                 // will fail anyway. Note that this branch may trigger for scriptPubKeys that aren't actually segwit
@@ -1474,6 +1478,7 @@ template PrecomputedTransactionData::PrecomputedTransactionData(const CTransacti
 template PrecomputedTransactionData::PrecomputedTransactionData(const CMutableTransaction& txTo);
 
 const HashWriter HASHER_TAPSIGHASH{TaggedHash("TapSighash")};
+const HashWriter HASHER_MLDSASIGHASH{TaggedHash("BTCQ/MLDSASighash")};
 const HashWriter HASHER_TAPLEAF{TaggedHash("TapLeaf")};
 const HashWriter HASHER_TAPBRANCH{TaggedHash("TapBranch")};
 
@@ -1506,6 +1511,10 @@ bool SignatureHashSchnorr(uint256& hash_out, ScriptExecutionData& execdata, cons
         // request a different key_version with a new sigversion.
         key_version = 0;
         break;
+    case SigVersion::MLDSA:
+        // BTCQ: same message as a BIP341 key path spend, under its own tagged hash.
+        ext_flag = 0;
+        break;
     default:
         assert(false);
     }
@@ -1514,7 +1523,7 @@ bool SignatureHashSchnorr(uint256& hash_out, ScriptExecutionData& execdata, cons
         return HandleMissingData(mdb);
     }
 
-    HashWriter ss{HASHER_TAPSIGHASH};
+    HashWriter ss{sigversion == SigVersion::MLDSA ? HASHER_MLDSASIGHASH : HASHER_TAPSIGHASH};
 
     // Epoch
     static constexpr uint8_t EPOCH = 0;
@@ -1748,6 +1757,36 @@ bool GenericTransactionSignatureChecker<T>::CheckSchnorrSignature(std::span<cons
         return set_error(serror, SCRIPT_ERR_SCHNORR_SIG_HASHTYPE);
     }
     if (!VerifySchnorrSignature(sig, pubkey, sighash)) return set_error(serror, SCRIPT_ERR_SCHNORR_SIG);
+    return true;
+}
+
+template <class T>
+bool GenericTransactionSignatureChecker<T>::VerifyMLDSASignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, const uint256& sighash) const
+{
+    const std::span<const uint8_t> ctx{reinterpret_cast<const uint8_t*>(MLDSA_SIGNATURE_CONTEXT.data()), MLDSA_SIGNATURE_CONTEXT.size()};
+    return mldsa44::Verify(sig, sighash, ctx, pubkey);
+}
+
+template <class T>
+bool GenericTransactionSignatureChecker<T>::CheckMLDSASignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, ScriptExecutionData& execdata, ScriptError* serror) const
+{
+    // The caller (VerifyWitnessProgram) has checked the public key size and its hash.
+    assert(pubkey.size() == mldsa44::PUBKEY_SIZE);
+    // A signature is 2420 bytes, optionally followed by one sighash type byte (as in BIP341).
+    if (sig.size() != mldsa44::SIGNATURE_SIZE && sig.size() != mldsa44::SIGNATURE_SIZE + 1) {
+        return set_error(serror, SCRIPT_ERR_MLDSA_SIG_SIZE);
+    }
+    uint8_t hashtype = SIGHASH_DEFAULT;
+    if (sig.size() == mldsa44::SIGNATURE_SIZE + 1) {
+        hashtype = SpanPopBack(sig);
+        if (hashtype == SIGHASH_DEFAULT) return set_error(serror, SCRIPT_ERR_MLDSA_SIG_HASHTYPE);
+    }
+    uint256 sighash;
+    if (!this->txdata) return HandleMissingData(m_mdb);
+    if (!SignatureHashSchnorr(sighash, execdata, *txTo, nIn, hashtype, SigVersion::MLDSA, *this->txdata, m_mdb)) {
+        return set_error(serror, SCRIPT_ERR_MLDSA_SIG_HASHTYPE);
+    }
+    if (!VerifyMLDSASignature(sig, pubkey, sighash)) return set_error(serror, SCRIPT_ERR_MLDSA_SIG);
     return true;
 }
 
@@ -1997,6 +2036,24 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
             }
             return set_success(serror);
         }
+    } else if (witversion == 2 && program.size() == WITNESS_V2_MLDSA_SIZE && !is_p2sh) {
+        // BTCQ P2MLDSA: 32-byte non-P2SH witness v2 program (which encodes SHA256(ML-DSA-44 public key)).
+        // Witness: <signature[+sighash type]> <public key>. There is no script path and no annex.
+        if (!(flags & SCRIPT_VERIFY_MLDSA)) return set_success(serror);
+        if (stack.size() != 2) return set_error(serror, SCRIPT_ERR_MLDSA_WITNESS_SIZE);
+        const valtype& pubkey = stack[1];
+        if (pubkey.size() != mldsa44::PUBKEY_SIZE) return set_error(serror, SCRIPT_ERR_MLDSA_PUBKEY_SIZE);
+        uint256 pubkey_hash;
+        CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(pubkey_hash.begin());
+        if (memcmp(pubkey_hash.begin(), program.data(), WITNESS_V2_MLDSA_SIZE)) {
+            return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+        }
+        execdata.m_annex_present = false;
+        execdata.m_annex_init = true;
+        if (!checker.CheckMLDSASignature(stack[0], pubkey, execdata, serror)) {
+            return false; // serror is set
+        }
+        return set_success(serror);
     } else if (!is_p2sh && CScript::IsPayToAnchor(witversion, program)) {
         return true;
     } else {
@@ -2200,6 +2257,7 @@ const std::map<std::string, script_verify_flag_name>& ScriptFlagNamesToEnum()
         FLAG_NAME(DISCOURAGE_UPGRADABLE_PUBKEYTYPE),
         FLAG_NAME(DISCOURAGE_OP_SUCCESS),
         FLAG_NAME(DISCOURAGE_UPGRADABLE_TAPROOT_VERSION),
+        FLAG_NAME(MLDSA),
     };
 #undef FLAG_NAME
     return g_names_to_enum;

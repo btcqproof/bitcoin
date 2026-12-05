@@ -796,6 +796,15 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
         return false; // state filled in by CheckTransaction
     }
 
+    // BTCQ: same rule as in ContextualCheckBlock.
+    if (m_active_chainstate.m_chainman.GetConsensus().pq_only_outputs) {
+        for (const CTxOut& txout : tx.vout) {
+            if (!txout.scriptPubKey.IsPostQuantumOutput()) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-non-pq-output", "output is not P2MLDSA or OP_RETURN");
+            }
+        }
+    }
+
     // Coinbase is only valid in a block, not as a loose transaction
     if (tx.IsCoinBase())
         return state.Invalid(TxValidationResult::TX_CONSENSUS, "coinbase");
@@ -2263,6 +2272,9 @@ script_verify_flags GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
     if (it != consensusparams.script_flag_exceptions.end()) {
         flags = it->second;
     }
+
+    // BTCQ: P2MLDSA (witness v2 ML-DSA-44 spends) is enforced from the genesis block.
+    flags |= SCRIPT_VERIFY_MLDSA;
 
     // Enforce the DERSIG (BIP66) rule
     if (DeploymentActiveAt(block_index, chainman, Consensus::DEPLOYMENT_DERSIG)) {
@@ -4153,6 +4165,18 @@ static bool ContextualCheckBlock(const CBlock& block, BlockValidationState& stat
     for (const auto& tx : block.vtx) {
         if (!IsFinalTx(*tx, nHeight, nLockTimeCutoff)) {
             return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-nonfinal", "non-final transaction");
+        }
+    }
+
+    // BTCQ: on a post-quantum-only chain, every output must be P2MLDSA or OP_RETURN.
+    if (chainman.GetConsensus().pq_only_outputs) {
+        for (const auto& tx : block.vtx) {
+            for (const CTxOut& txout : tx->vout) {
+                if (!txout.scriptPubKey.IsPostQuantumOutput()) {
+                    return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-non-pq-output",
+                                         strprintf("output of transaction %s is not P2MLDSA or OP_RETURN", tx->GetHash().ToString()));
+                }
+            }
         }
     }
 

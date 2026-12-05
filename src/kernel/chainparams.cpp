@@ -122,6 +122,7 @@ public:
         m_chain_type = ChainType::MAIN;
         consensus.signet_blocks = false;
         consensus.signet_challenge.clear();
+        consensus.pq_only_outputs = true; // BTCQ: only P2MLDSA and OP_RETURN outputs, from block 1
         consensus.nSubsidyHalvingInterval = 210000;
         // BTCQ: every soft fork Bitcoin activated over its history is active from the start.
         consensus.BIP34Height = 1;

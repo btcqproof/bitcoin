@@ -139,6 +139,12 @@ struct Params {
      */
     bool signet_blocks{false};
     std::vector<uint8_t> signet_challenge;
+    /**
+     * BTCQ: if true, every transaction output, coinbase included, must be P2MLDSA
+     * (witness v2 ML-DSA-44) or OP_RETURN. No coin can then ever be locked to an
+     * ECDSA or Schnorr key, so none can be stolen by breaking one.
+     */
+    bool pq_only_outputs{false};
 
     int DeploymentHeight(BuriedDeployment dep) const
     {

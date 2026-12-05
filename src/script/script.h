@@ -549,6 +549,18 @@ public:
 
     bool IsPayToTaproot() const;
 
+    /** BTCQ: OP_2 <32-byte SHA256 of an ML-DSA-44 public key> (P2MLDSA). */
+    bool IsPayToMLDSA() const;
+
+    /**
+     * BTCQ: true for the only outputs a post-quantum-only chain accepts: P2MLDSA,
+     * or a provably unspendable OP_RETURN output. See Consensus::Params::pq_only_outputs.
+     */
+    bool IsPostQuantumOutput() const
+    {
+        return IsPayToMLDSA() || (size() > 0 && *begin() == OP_RETURN);
+    }
+
     /** Called by IsStandardTx and P2SH/BIP62 VerifyScript (which makes it consensus-critical). */
     bool IsPushOnly(const_iterator pc) const;
     bool IsPushOnly() const;

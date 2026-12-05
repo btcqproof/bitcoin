@@ -18,13 +18,14 @@ from test_framework.script import OP_0, OP_1, OP_2, OP_3, OP_16, OP_DUP, OP_EQUA
 from test_framework.segwit_addr import bech32_encode, decode_segwit_address, convertbits, CHARSET, Encoding  # noqa: E402
 
 # key types
-PUBKEY_ADDRESS = 0
-SCRIPT_ADDRESS = 5
+# BTCQ: mainnet uses its own base58 prefixes ('Q', 'R') and bech32 hrp 'btcq'.
+PUBKEY_ADDRESS = 58
+SCRIPT_ADDRESS = 60
 PUBKEY_ADDRESS_TEST = 111
 SCRIPT_ADDRESS_TEST = 196
 PUBKEY_ADDRESS_REGTEST = 111
 SCRIPT_ADDRESS_REGTEST = 196
-PRIVKEY = 128
+PRIVKEY = 186
 PRIVKEY_TEST = 239
 PRIVKEY_REGTEST = 239
 
@@ -62,10 +63,11 @@ templates = [
 # templates for valid bech32 sequences
 bech32_templates = [
   # hrp, version, witprog_size, metadata, encoding, output_prefix
-  ('bc',    0, 20, (False, 'main',    None, True), Encoding.BECH32,  p2wpkh_prefix),
-  ('bc',    0, 32, (False, 'main',    None, True), Encoding.BECH32,  p2wsh_prefix),
-  ('bc',    1, 32, (False, 'main',    None, True), Encoding.BECH32M, p2tr_prefix),
-  ('bc',    2,  2, (False, 'main',    None, True), Encoding.BECH32M, (OP_2, 2)),
+  ('btcq',  0, 20, (False, 'main',    None, True), Encoding.BECH32,  p2wpkh_prefix),
+  ('btcq',  0, 32, (False, 'main',    None, True), Encoding.BECH32,  p2wsh_prefix),
+  ('btcq',  1, 32, (False, 'main',    None, True), Encoding.BECH32M, p2tr_prefix),
+  ('btcq',  2, 32, (False, 'main',    None, True), Encoding.BECH32M, (OP_2, 32)),  # BTCQ: P2MLDSA
+  ('btcq',  2,  2, (False, 'main',    None, True), Encoding.BECH32M, (OP_2, 2)),
   ('tb',    0, 20, (False, 'test',    None, True), Encoding.BECH32,  p2wpkh_prefix),
   ('tb',    0, 32, (False, 'test',    None, True), Encoding.BECH32,  p2wsh_prefix),
   ('tb',    1, 32, (False, 'test',    None, True), Encoding.BECH32M, p2tr_prefix),
@@ -86,18 +88,19 @@ bech32_ng_templates = [
   ('bt',    1, 32, Encoding.BECH32M, False, False, False),
   ('tb',   17, 32, Encoding.BECH32M, False, False, False),
   ('bcrt',  3,  1, Encoding.BECH32M, False, False, False),
-  ('bc',   15, 41, Encoding.BECH32M, False, False, False),
+  ('btcq', 15, 41, Encoding.BECH32M, False, False, False),
   ('tb',    0, 16, Encoding.BECH32,  False, False, False),
   ('bcrt',  0, 32, Encoding.BECH32,  True,  False, False),
-  ('bc',    0, 16, Encoding.BECH32,  True,  False, False),
+  ('btcq',  0, 16, Encoding.BECH32,  True,  False, False),
   ('tb',    0, 32, Encoding.BECH32,  False, True,  False),
   ('bcrt',  0, 20, Encoding.BECH32,  False, False, True),
-  ('bc',    0, 20, Encoding.BECH32M, False, False, False),
+  ('btcq',  0, 20, Encoding.BECH32M, False, False, False),
   ('tb',    0, 32, Encoding.BECH32M, False, False, False),
   ('bcrt',  0, 20, Encoding.BECH32M, False, False, False),
-  ('bc',    1, 32, Encoding.BECH32,  False, False, False),
+  ('btcq',  1, 32, Encoding.BECH32,  False, False, False),
   ('tb',    2, 16, Encoding.BECH32,  False, False, False),
   ('bcrt', 16, 20, Encoding.BECH32,  False, False, False),
+  ('bc',    0, 20, Encoding.BECH32,  False, False, False),  # BTCQ: Bitcoin mainnet hrp
 ]
 
 def is_valid(v):
@@ -119,7 +122,7 @@ def is_valid(v):
 
 def is_valid_bech32(v):
     '''Check vector v for bech32 validity'''
-    for hrp in ['bc', 'tb', 'bcrt']:
+    for hrp in ['btcq', 'tb', 'bcrt']:
         if decode_segwit_address(hrp, v) != (None, None):
             return True
     return False

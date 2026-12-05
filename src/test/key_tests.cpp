@@ -24,16 +24,17 @@
 using namespace util::hex_literals;
 using util::ToString;
 
-static const std::string strSecret1 = "5HxWvvfubhXpYYpS3tJkw6fq9jE9j18THftkZjHHfmFiWtmAbrj";
-static const std::string strSecret2 = "5KC4ejrDjv152FGwP386VD1i2NYc5KkfSMyv1nGy1VGDxGHqVY3";
-static const std::string strSecret1C = "Kwr371tjA9u2rFSMZjTNun2PXXP3WPZu2afRHTcta6KxEUdm1vEw";
-static const std::string strSecret2C = "L3Hq7a8FEQwJkW1M2GNKDW28546Vp5miewcCzSqUD9kCAXrJdS3g";
-static const std::string addr1 = "1QFqqMUD55ZV3PJEJZtaKCsQmjLT6JkjvJ";
-static const std::string addr2 = "1F5y5E5FMc5YzdJtB9hLaUe43GDxEKXENJ";
-static const std::string addr1C = "1NoJrossxPBKfCHuJXT4HadJrXRE9Fxiqs";
-static const std::string addr2C = "1CRj2HyM1CXWzHAXLQtiGLyggNT9WQqsDs";
+// BTCQ: the upstream keys and addresses, re-encoded with BTCQ mainnet base58 prefixes (WIF 186, P2PKH 58).
+static const std::string strSecret1 = "7EhhANhm2NkxN8XLdWJiFhSkGLwoRr1EvjzziRBHKmeD8sCvGiu";
+static const std::string strSecret2 = "7FwEtBt5AbECqpyqxf83oond8zGFnAdT5S6AAUAxfVeiaFpCVmS";
+static const std::string strSecret1C = "UXUcGNnuK531NGCue8MB5sWdxj2svfJ4UCnyjoiP3r3EZgAWdsCc";
+static const std::string strSecret2C = "UcvQGw2RPL5HGWmu6fG7PbWNWFkLEMVt6ZjmSnvxguTUVjSvDsKn";
+static const std::string addr1 = "QjrpwekvFYSJUXPFiuD4SUf3GzHAKTvYbv";
+static const std::string addr2 = "QagxBXMxY4xNRmPubV1phkRgYXAfRA3VCM";
+static const std::string addr1C = "QiQHy7Ab8r496LNvirmYQrQwMnMwM3g6Bc";
+static const std::string addr2C = "QY2i8bG4BfQLRRFYkkDCPcmKBdProR6kk7";
 
-static const std::string strAddressBad = "1HV9Lc3sNHZxwj4Zk6fB38tEmBryq2cBiF";
+static const std::string strAddressBad = "Qd68SuLaYkSnNs9bARyfAQfsGSoh5gWVrH";
 
 
 BOOST_FIXTURE_TEST_SUITE(key_tests, BasicTestingSetup)

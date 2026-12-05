@@ -139,28 +139,29 @@ BOOST_AUTO_TEST_CASE(BinaryOperatorTest)
 
 BOOST_AUTO_TEST_CASE(ToStringTest)
 {
+    // BTCQ: CURRENCY_UNIT is "BTCQ".
     CFeeRate feeRate;
     feeRate = CFeeRate(1);
-    BOOST_CHECK_EQUAL(feeRate.ToString(), "0.00000001 BTC/kvB");
-    BOOST_CHECK_EQUAL(feeRate.ToString(FeeRateFormat::BTC_KVB), "0.00000001 BTC/kvB");
+    BOOST_CHECK_EQUAL(feeRate.ToString(), "0.00000001 BTCQ/kvB");
+    BOOST_CHECK_EQUAL(feeRate.ToString(FeeRateFormat::BTC_KVB), "0.00000001 BTCQ/kvB");
     BOOST_CHECK_EQUAL(feeRate.ToString(FeeRateFormat::SAT_VB), "0.001 sat/vB");
 
     feeRate = CFeeRate(0);
-    BOOST_CHECK_EQUAL(feeRate.ToString(), "0.00000000 BTC/kvB");
-    BOOST_CHECK_EQUAL(feeRate.ToString(FeeRateFormat::BTC_KVB), "0.00000000 BTC/kvB");
+    BOOST_CHECK_EQUAL(feeRate.ToString(), "0.00000000 BTCQ/kvB");
+    BOOST_CHECK_EQUAL(feeRate.ToString(FeeRateFormat::BTC_KVB), "0.00000000 BTCQ/kvB");
     BOOST_CHECK_EQUAL(feeRate.ToString(FeeRateFormat::SAT_VB), "0.000 sat/vB");
 
     feeRate = CFeeRate(-1);
-    BOOST_CHECK_EQUAL(feeRate.ToString(), "-0.00000001 BTC/kvB");
-    BOOST_CHECK_EQUAL(feeRate.ToString(FeeRateFormat::BTC_KVB), "-0.00000001 BTC/kvB");
+    BOOST_CHECK_EQUAL(feeRate.ToString(), "-0.00000001 BTCQ/kvB");
+    BOOST_CHECK_EQUAL(feeRate.ToString(FeeRateFormat::BTC_KVB), "-0.00000001 BTCQ/kvB");
     BOOST_CHECK_EQUAL(feeRate.ToString(FeeRateFormat::SAT_VB), "-0.001 sat/vB");
 
     feeRate = CFeeRate(-1000);
-    BOOST_CHECK_EQUAL(feeRate.ToString(), "-0.00001000 BTC/kvB");
+    BOOST_CHECK_EQUAL(feeRate.ToString(), "-0.00001000 BTCQ/kvB");
     BOOST_CHECK_EQUAL(feeRate.ToString(FeeRateFormat::SAT_VB), "-1.000 sat/vB");
 
     feeRate = CFeeRate(-COIN - 1);
-    BOOST_CHECK_EQUAL(feeRate.ToString(), "-1.00000001 BTC/kvB");
+    BOOST_CHECK_EQUAL(feeRate.ToString(), "-1.00000001 BTCQ/kvB");
     BOOST_CHECK_EQUAL(feeRate.ToString(FeeRateFormat::SAT_VB), "-100000.001 sat/vB");
 }
 

@@ -57,7 +57,11 @@ using node::BlockAssembler;
 using node::BlockCreateOptions;
 
 namespace miner_tests {
+// BTCQ: mainnet allows only P2MLDSA and OP_RETURN outputs, and these tests mine Bitcoin
+// output types: use regtest, where that rule is off. The tests were written for Bitcoin's
+// mainnet, where BIP68 (CSV) is not active at these heights: delay it on regtest too.
 struct MinerTestingSetup : public TestingSetup {
+    MinerTestingSetup() : TestingSetup{ChainType::REGTEST, {.extra_args = {"-testactivationheight=csv@1000"}}} {}
     void TestPackageSelection(const CScript& scriptPubKey, const std::vector<CTransactionRef>& txFirst) EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
     void TestBasicMining(const CScript& scriptPubKey, const std::vector<CTransactionRef>& txFirst, int baseheight) EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
     void TestPrioritisedMining(const CScript& scriptPubKey, const std::vector<CTransactionRef>& txFirst) EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
@@ -148,7 +152,14 @@ void MinerTestingSetup::TestPackageSelection(const CScript& scriptPubKey, const 
     BOOST_REQUIRE_EQUAL(block.vtx.size(), 1U);
 
     // waitNext() on an empty mempool should return nullptr because there is no better template
-    auto should_be_nullptr = block_template->waitNext({.timeout = MillisecondsDouble{0}, .fee_threshold = 1});
+    // BTCQ: on regtest (minimum difficulty blocks allowed), waitNext() returns a new template
+    // once the tip is more than 20 minutes old: set the clock to the tip's time.
+    const NodeSeconds tip_time{std::chrono::seconds{m_node.chainman->ActiveChain().Tip()->GetBlockTime()}};
+    std::unique_ptr<BlockTemplate> should_be_nullptr;
+    {
+        FakeNodeClock clock{tip_time};
+        should_be_nullptr = block_template->waitNext({.timeout = MillisecondsDouble{0}, .fee_threshold = 1});
+    }
     BOOST_REQUIRE(should_be_nullptr == nullptr);
 
     // Unless fee_threshold is 0
@@ -252,7 +263,10 @@ void MinerTestingSetup::TestPackageSelection(const CScript& scriptPubKey, const 
     TryAddToMempool(tx_mempool, entry.Fee(feeToUse).FromTx(tx));
 
     // waitNext() should return nullptr because there is no better template
-    should_be_nullptr = block_template->waitNext({.timeout = MillisecondsDouble{0}, .fee_threshold = 1});
+    {
+        FakeNodeClock clock{tip_time}; // BTCQ: see above
+        should_be_nullptr = block_template->waitNext({.timeout = MillisecondsDouble{0}, .fee_threshold = 1});
+    }
     BOOST_REQUIRE(should_be_nullptr == nullptr);
 
     block = block_template->getBlock();
@@ -368,6 +382,23 @@ std::vector<CTransactionRef> CreateBigSigOpsCluster(const CTransactionRef& first
     return ret;
 }
 
+// BTCQ: MAX_BLOCK_SIGOPS_COST is 4 times Bitcoin's (320'000), so it takes 4 of the clusters
+// above (one per coinbase in txFirst) to exceed it: 4 * 20001 legacy sigops. A single larger
+// cluster would exceed the mempool cluster size limit.
+static constexpr unsigned int BIG_SIGOPS_CLUSTERS{4};
+static_assert(BIG_SIGOPS_CLUSTERS * 20001 * WITNESS_SCALE_FACTOR > MAX_BLOCK_SIGOPS_COST);
+static_assert((BIG_SIGOPS_CLUSTERS - 1) * 20001 * WITNESS_SCALE_FACTOR <= MAX_BLOCK_SIGOPS_COST);
+
+std::vector<CTransactionRef> CreateBigSigOpsClusters(const std::vector<CTransactionRef>& txFirst)
+{
+    std::vector<CTransactionRef> ret;
+    for (unsigned int i = 0; i < BIG_SIGOPS_CLUSTERS; ++i) {
+        const auto cluster{CreateBigSigOpsCluster(txFirst.at(i))};
+        ret.insert(ret.end(), cluster.begin(), cluster.end());
+    }
+    return ret;
+}
+
 void MinerTestingSetup::TestSigOpsAdjustedWeightChunkLimit(const CScript& scriptPubKey, const std::vector<CTransactionRef>& txFirst)
 {
     auto mining{MakeMining()};
@@ -424,7 +455,7 @@ void MinerTestingSetup::TestBasicMining(const CScript& scriptPubKey, const std::
         BOOST_REQUIRE(block_template);
         CBlock block{block_template->getBlock()};
 
-        auto txs = CreateBigSigOpsCluster(txFirst[0]);
+        auto txs = CreateBigSigOpsClusters(txFirst);
 
         int64_t legacy_sigops = 0;
         for (auto& t : txs) {
@@ -434,8 +465,8 @@ void MinerTestingSetup::TestBasicMining(const CScript& scriptPubKey, const std::
             legacy_sigops += GetLegacySigOpCount(*t);
             BOOST_CHECK(tx_mempool.GetIter(t->GetHash()).has_value());
         }
-        assert(tx_mempool.mapTx.size() == 51);
-        assert(legacy_sigops == 20001);
+        assert(tx_mempool.mapTx.size() == BIG_SIGOPS_CLUSTERS * 51);
+        assert(legacy_sigops == BIG_SIGOPS_CLUSTERS * 20001);
         BOOST_CHECK_EXCEPTION(mining->createNewBlock(options, /*cooldown=*/false), std::runtime_error, HasReason("bad-blk-sigops"));
     }
 
@@ -451,7 +482,7 @@ void MinerTestingSetup::TestBasicMining(const CScript& scriptPubKey, const std::
         BOOST_REQUIRE(block_template);
         CBlock block{block_template->getBlock()};
 
-        auto txs = CreateBigSigOpsCluster(txFirst[0]);
+        auto txs = CreateBigSigOpsClusters(txFirst);
 
         int64_t legacy_sigops = 0;
         for (auto& t : txs) {
@@ -459,8 +490,8 @@ void MinerTestingSetup::TestBasicMining(const CScript& scriptPubKey, const std::
             legacy_sigops += GetLegacySigOpCount(*t);
             BOOST_CHECK(tx_mempool.GetIter(t->GetHash()).has_value());
         }
-        assert(tx_mempool.mapTx.size() == 51);
-        assert(legacy_sigops == 20001);
+        assert(tx_mempool.mapTx.size() == BIG_SIGOPS_CLUSTERS * 51);
+        assert(legacy_sigops == BIG_SIGOPS_CLUSTERS * 20001);
 
         BOOST_REQUIRE(mining->createNewBlock(options, /*cooldown=*/false));
     }
@@ -904,6 +935,9 @@ BOOST_AUTO_TEST_CASE(CreateNewBlock_validity)
             txCoinbase.version = 1;
             txCoinbase.vin[0].scriptSig = CScript{} << (current_height + 1) << bi.extranonce;
             txCoinbase.vout.resize(1); // Ignore the (optional) segwit commitment added by CreateNewBlock (as the hardcoded nonces don't account for this)
+            // BTCQ: segwit is active from genesis, so the template's coinbase also has the witness
+            // reserved value; without the commitment it would be unexpected witness data.
+            txCoinbase.vin[0].scriptWitness.SetNull();
             txCoinbase.vout[0].scriptPubKey = CScript();
             block.vtx[0] = MakeTransactionRef(txCoinbase);
             if (txFirst.size() == 0)
@@ -912,6 +946,12 @@ BOOST_AUTO_TEST_CASE(CreateNewBlock_validity)
                 txFirst.push_back(block.vtx[0]);
             block.hashMerkleRoot = BlockMerkleRoot(block);
             block.nNonce = bi.nonce;
+            // BTCQ: the hardcoded nonces were mined at difficulty 1 on Bitcoin's mainnet chain;
+            // re-mining 110 blocks on BTCQ mainnet is not feasible on a CPU. On regtest, grind
+            // from them (about two tries a block).
+            while (!CheckProofOfWork(block.GetHash(), block.nBits, Assert(m_node.chainman)->GetParams().GetConsensus())) {
+                ++block.nNonce;
+            }
         }
         // Alternate calls between submitBlock and submitSolution via the
         // Mining interface.

@@ -179,10 +179,17 @@ BOOST_FIXTURE_TEST_CASE(chainstatemanager_rebalance_caches, TestChain100Setup)
     BOOST_CHECK_EQUAL(c2.m_coinsdb_cache_size_bytes, size_t(max_cache * 0.95));
 }
 
-BOOST_FIXTURE_TEST_CASE(chainstatemanager_ibd_exit_after_loading_blocks, ChainTestingSetup)
+// BTCQ: the BTCQ mainnet minimum chain work is 0 (a new chain), so "not enough work"
+// (minimum - 1) cannot be expressed there. Use testnet3 params, which keep a nonzero minimum.
+struct MinimumChainWorkTestingSetup : public ChainTestingSetup {
+    MinimumChainWorkTestingSetup() : ChainTestingSetup{ChainType::TESTNET} {}
+};
+
+BOOST_FIXTURE_TEST_CASE(chainstatemanager_ibd_exit_after_loading_blocks, MinimumChainWorkTestingSetup)
 {
     CBlockIndex tip;
     ChainstateManager& chainman{*Assert(m_node.chainman)};
+    BOOST_REQUIRE(chainman.MinimumChainWork() > 0); // BTCQ: see MinimumChainWorkTestingSetup
     auto apply{[&](bool cached_is_ibd, bool loading_blocks, bool tip_exists, bool enough_work, bool tip_recent) {
         LOCK(::cs_main);
         chainman.ResetChainstates();

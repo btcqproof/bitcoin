@@ -22,7 +22,16 @@
 #include <random>
 
 namespace wallet {
-BOOST_FIXTURE_TEST_SUITE(coinselector_tests, WalletTestingSetup)
+// BTCQ: regtest, where wallets still have the Bitcoin address types this test uses (on
+// mainnet a wallet has only P2MLDSA addresses).
+struct CoinSelectorTestingSetup : public WalletTestingSetup {
+    CoinSelectorTestingSetup() : WalletTestingSetup{ChainType::REGTEST} {}
+};
+struct CoinSelectorBasicTestingSetup : public BasicTestingSetup {
+    CoinSelectorBasicTestingSetup() : BasicTestingSetup{ChainType::REGTEST} {}
+};
+
+BOOST_FIXTURE_TEST_SUITE(coinselector_tests, CoinSelectorTestingSetup)
 
 // how many times to run all the tests to have a chance to catch errors that only show up with particular random shuffles
 #define RUN_TESTS 100
@@ -1351,7 +1360,7 @@ BOOST_AUTO_TEST_CASE(SelectCoins_effective_value_test)
     BOOST_CHECK(!result);
 }
 
-BOOST_FIXTURE_TEST_CASE(wallet_coinsresult_test, BasicTestingSetup)
+BOOST_FIXTURE_TEST_CASE(wallet_coinsresult_test, CoinSelectorBasicTestingSetup)
 {
     // Test case to verify CoinsResult object sanity.
     CoinsResult available_coins;

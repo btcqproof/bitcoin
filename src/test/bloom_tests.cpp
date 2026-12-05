@@ -83,7 +83,8 @@ BOOST_AUTO_TEST_CASE(bloom_create_insert_serialize_with_tweak)
 
 BOOST_AUTO_TEST_CASE(bloom_create_insert_key)
 {
-    std::string strSecret = std::string("5Kg1gnAjaLfKiwhhPpGS3QfRg2m6awQvaj98JCZBZQ5SuS2F15C");
+    // BTCQ: the upstream key, re-encoded with the BTCQ mainnet WIF prefix (186).
+    std::string strSecret = std::string("7GRBvECb11tTYXQbySGPN1SLneUkHnHiDoFNStTBDQTwXV9Gb4N");
     CKey key = DecodeSecret(strSecret);
     CPubKey pubkey = key.GetPubKey();
     std::vector<unsigned char> vchPubKey(pubkey.begin(), pubkey.end());

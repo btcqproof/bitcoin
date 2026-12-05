@@ -76,4 +76,13 @@ submitauxblock <hash> <auxpow hex>
 - A parent block is not checked against its own chain's rules: only its header hash and the
   commitment matter, as in Namecoin.
 
+## Trying it
+
+`contrib/btcq/auxpow-demo-miner.py` merge-mines with a parent block it makes up itself, in
+the format a Bitcoin pool sends (CPU only, for test networks):
+
+```
+contrib/btcq/auxpow-demo-miner.py --rpc http://user:pass@127.0.0.1:17332 --address tbtcq1z... --blocks 1
+```
+
 Test: `test/functional/mining_auxpow.py`.

@@ -1,0 +1,99 @@
+# Copyright (c) 2026 The BTCQ developers
+# Distributed under the MIT software license, see the accompanying
+# file COPYING or https://opensource.org/license/mit.
+#
+# BTCQ CI: build, unit tests and functional tests on Linux, and a Windows cross-build.
+# Bitcoin Core's own workflow is kept, not run, in contrib/btcq/upstream-ci/ci.yml.
+
+name: BTCQ CI
+on:
+  pull_request:
+  push:
+    branches: ['**']
+    tags-ignore: ['**']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    name: 'Linux: build, unit and functional tests'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkgconf ccache \
+            python3 python3-pip python3-venv libboost-dev libevent-dev libsqlite3-dev libzmq3-dev \
+            capnproto libcapnp-dev
+          python3 -m venv ~/venv
+          ~/venv/bin/pip install --quiet dilithium-py pyzmq
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-linux-${{ github.sha }}
+          restore-keys: ccache-linux-
+
+      - name: Configure
+        run: cmake -B build -G Ninja -DBUILD_GUI=OFF -DWITH_ZMQ=ON -DWITH_CCACHE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
+
+      - name: Build
+        run: |
+          ccache --max-size=1G
+          cmake --build build -j $(nproc)
+          ccache --show-stats | head -5
+
+      - name: Unit tests
+        run: ctest --test-dir build -j $(nproc) --output-on-failure --timeout 1200
+
+      - name: Functional tests
+        run: |
+          ~/venv/bin/python build/test/functional/test_runner.py -j $(( $(nproc) * 2 )) --combinedlogslen=200 --timeout-factor=4
+
+  windows-cross:
+    name: 'Windows: cross-build (mingw-w64)'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkgconf ccache \
+            g++-mingw-w64-x86-64-posix curl bison python3 nsis
+          sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+          sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
+
+      - name: Restore depends
+        uses: actions/cache@v4
+        with:
+          path: |
+            depends/built
+            depends/sources
+          key: depends-win64-${{ hashFiles('depends/packages/*.mk', 'depends/Makefile', 'depends/funcs.mk', 'depends/hosts/*.mk', 'depends/builders/*.mk') }}
+
+      - name: Build depends (no GUI)
+        run: make -C depends -j $(nproc) HOST=x86_64-w64-mingw32 NO_QT=1
+
+      - name: Build
+        run: |
+          cmake -B build --toolchain depends/x86_64-w64-mingw32/toolchain.cmake -DBUILD_GUI=OFF
+          cmake --build build -j $(nproc)
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: btcq-win64-${{ github.sha }}
+          path: build/bin/*.exe
+          retention-days: 14

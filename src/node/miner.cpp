@@ -154,6 +154,8 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     if (chainparams.MineBlocksOnDemand()) {
         pblock->nVersion = gArgs.GetIntArg("-blockversion", pblock->nVersion);
     }
+    // BTCQ: a block template is mined directly; the AuxPoW bit is set by createauxblock only.
+    pblock->nVersion &= ~CBlockHeader::VERSION_AUXPOW;
 
     pblock->nTime = TicksSinceEpoch<std::chrono::seconds>(NodeClock::now());
     m_lock_time_cutoff = pindexPrev->GetMedianTimePast();
@@ -366,7 +368,8 @@ void AddMerkleRootAndCoinbase(CBlock& block, CTransactionRef coinbase, uint32_t 
     } else {
         block.vtx[0] = coinbase;
     }
-    block.nVersion = version;
+    // BTCQ: a solution without AuxPoW data cannot carry the AuxPoW bit.
+    block.nVersion = version & ~CBlockHeader::VERSION_AUXPOW;
     block.nTime = timestamp;
     block.nNonce = nonce;
     block.hashMerkleRoot = BlockMerkleRoot(block);

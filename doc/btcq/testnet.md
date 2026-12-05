@@ -12,11 +12,13 @@ network may be restarted.
 | Seed | `seed.btcquantumproof.com` (DNS), node on port 17333 |
 | Explorer | https://explorer.btcquantumproof.com |
 | Faucet | https://faucet.btcquantumproof.com |
+| Merged mining | `createauxblock` / `submitauxblock`, chain ID `0x7333` ([merged-mining.md](merged-mining.md)) |
 | Pool (solo payouts) | `stratum+tcp://pool.btcquantumproof.com:3333`, user = your `tbtcq1z…` address |
 | Downloads | https://testnet.btcquantumproof.com |
 
 Rules are the same as mainnet: only P2MLDSA and OP_RETURN outputs, 16M block weight,
-ASERT difficulty at every block (half-life one day), `-maxreorgdepth` 100. Differences:
+ASERT difficulty at every block (half-life one day), `-maxreorgdepth` 100, blocks mined
+directly or merge-mined with a SHA-256d parent chain (AuxPoW). Differences:
 a lower minimum difficulty (as signet, `powLimit` 00000377ae…) so CPUs can mine, and a
 minimum-difficulty block is allowed when a block comes more than 20 minutes after the
 previous one.

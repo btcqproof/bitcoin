@@ -89,8 +89,8 @@ TX_MIN_STANDARD_VERSION = 1
 TX_MAX_STANDARD_VERSION = 3
 
 MAGIC_BYTES = {
-    "mainnet": b"\xf9\xbe\xb4\xd9",
-    "testnet4": b"\x1c\x16\x3f\x28",
+    "mainnet": b"\xb7\xc3\xe1\xd5",   # BTCQ mainnet
+    "testnet4": b"\xc4\x9a\x2f\x7e",  # BTCQ public testnet
     "regtest": b"\xfa\xbf\xb5\xda",
     "signet": b"\x0a\x03\xcf\x40",
 }

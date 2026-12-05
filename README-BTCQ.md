@@ -55,7 +55,8 @@ Run `--selftest` to check that the script reproduces Bitcoin's own genesis block
      format) lets Bitcoin pools mine BTCQ at no extra hash cost. See
      [doc/btcq/chain-security.md](doc/btcq/chain-security.md) and
      [doc/btcq/merged-mining.md](doc/btcq/merged-mining.md).
-   - To do: a signature cache, review.
+   - Valid ML-DSA signatures are cached, so a transaction is not verified again when its block arrives.
+   - To do: review.
 3. **Phase 3: public testnet** *(started)*: `-testnet4`, explorer, faucet, pool and seed node.
    See [doc/btcq/testnet.md](doc/btcq/testnet.md).
 4. **Phase 4: external security audit, then mainnet launch.**

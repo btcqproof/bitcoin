@@ -224,9 +224,17 @@ They need their test data regenerated, or need to run on regtest:
 `key_tests`, `miner_tests`, `net_peer_connection_tests`, `rpc_tests`,
 `script_standard_tests`, `util_tests`, `validation_chainstatemanager_tests`.
 
+## Signature cache
+
+Valid ML-DSA signatures are stored in the signature cache, as ECDSA and Schnorr ones are
+(`CachingTransactionSignatureChecker::VerifyMLDSASignature`, entries tagged `M`). A
+transaction checked when it enters the mempool is not checked again when its block arrives.
+An entry is a salted SHA256 of the signature hash, the public key and the signature: about
+5 kB to hash, a few microseconds, against about 175 for a verification.
+Test: `p2mldsa_tests/p2mldsa_signature_cache`.
+
 ## Not done yet
 
-- A signature cache for ML-DSA verification (`CachingTransactionSignatureChecker`).
 - Mining software support: `getblocktemplate` users must put the coinbase reward in a P2MLDSA output.
 - PSBT fields for partial P2MLDSA data (only complete signatures are stored today), and hardware wallet support.
 - Witness pruning: an option to drop the signatures of old, validated blocks.

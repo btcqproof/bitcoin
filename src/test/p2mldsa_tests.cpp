@@ -15,6 +15,7 @@
 #include <script/interpreter.h>
 #include <script/script.h>
 #include <script/script_error.h>
+#include <script/sigcache.h>
 #include <script/sign.h>
 #include <script/signingprovider.h>
 #include <script/solver.h>
@@ -128,6 +129,50 @@ BOOST_AUTO_TEST_CASE(p2mldsa_valid_spend)
         sig.push_back(hash_type);
         BOOST_CHECK_EQUAL(spend.Verify({sig, pk}), SCRIPT_ERR_OK);
     }
+}
+
+BOOST_AUTO_TEST_CASE(p2mldsa_signature_cache)
+{
+    const MLDSAKey key{m_rng};
+    Spend spend{key.ScriptPubKey(), 50 * COIN};
+    const Bytes pk{key.pk.begin(), key.pk.end()};
+    const uint256 sighash{spend.Sighash()};
+    const Bytes sig{key.Sign(sighash, m_rng)};
+    Bytes bad_sig{sig};
+    bad_sig[100] ^= 1;
+
+    SignatureCache cache{1 << 20};
+    const auto verify{[&](const Bytes& s, bool store) {
+        CMutableTransaction mtx{spend.tx};
+        mtx.vin[0].scriptWitness.stack = {s, pk};
+        const CTransaction tx{mtx};
+        PrecomputedTransactionData txdata;
+        txdata.Init(tx, {spend.prevout});
+        const CachingTransactionSignatureChecker checker{&tx, 0, spend.prevout.nValue, store, cache, txdata};
+        ScriptError err;
+        return VerifyScript(CScript(), spend.prevout.scriptPubKey, &tx.vin[0].scriptWitness, FLAGS, checker, &err);
+    }};
+    const auto entry_for{[&](const Bytes& s) {
+        uint256 entry;
+        cache.ComputeEntryMLDSA(entry, sighash, s, pk);
+        return entry;
+    }};
+
+    // A valid signature is stored when asked to, and found again.
+    BOOST_CHECK(!cache.Get(entry_for(sig), /*erase=*/false));
+    BOOST_CHECK(verify(sig, /*store=*/true));
+    BOOST_CHECK(cache.Get(entry_for(sig), /*erase=*/false));
+    // An invalid one never is.
+    BOOST_CHECK(!verify(bad_sig, /*store=*/true));
+    BOOST_CHECK(!cache.Get(entry_for(bad_sig), /*erase=*/false));
+    // Block validation (store=false) uses the entry (and marks it for reuse).
+    BOOST_CHECK(verify(sig, /*store=*/false));
+    // Entries are bound to the key: the same signature with another key does not match.
+    uint256 other_key_entry;
+    Bytes other_pk{pk};
+    other_pk[0] ^= 1;
+    cache.ComputeEntryMLDSA(other_key_entry, sighash, sig, other_pk);
+    BOOST_CHECK(other_key_entry != entry_for(sig));
 }
 
 BOOST_AUTO_TEST_CASE(p2mldsa_invalid_spends)

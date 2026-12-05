@@ -1,0 +1,61 @@
+# BTCQ — Bitcoin Quantum Proof
+
+BTCQ is a new blockchain built on Bitcoin Core (v32.1), with its own genesis block.
+Its goal is security against quantum computers from block 0.
+
+Website: https://btcquantumproof.com
+
+> **Status: early development (Phase 1).** There is no mainnet, no coin sale and no premine.
+> The genesis block's output is `OP_RETURN` and can never be spent.
+
+## Chain parameters (mainnet)
+
+| Parameter | BTCQ | Bitcoin |
+|---|---|---|
+| Ticker | BTCQ | BTC |
+| Max supply | 21,000,000 | 21,000,000 |
+| Block time | 10 minutes | 10 minutes |
+| Halving | every 210,000 blocks | every 210,000 blocks |
+| Initial reward | 50 BTCQ | 50 BTC |
+| Proof of work | SHA-256d | SHA-256d |
+| P2P port | 7333 | 8333 |
+| RPC port | 7332 | 8332 |
+| Message start | `b7 c3 e1 d5` | `f9 be b4 d9` |
+| Bech32 HRP | `btcq` | `bc` |
+| Base58 prefixes | `Q…` (P2PKH), `R…` (P2SH) | `1…`, `3…` |
+| Data directory | `~/.btcq` | `~/.bitcoin` |
+| Soft forks (BIP34/65/66, CSV, SegWit, Taproot) | active from block 1 | activated over time |
+
+Genesis message: `Crypto Times 05/Dec/2026 BTC Plunges 17% to $43K as Quantum Panic, $3.79B Liquidations Hit`
+
+| Genesis field | Value |
+|---|---|
+| Hash | `00000000399194fc6cbdf60ecb909cb7c20f4757380a876db33974910cd6fb82` |
+| Merkle root | `05e9c14c5f07a6c0dc33e91c9ed57d25352c1292f3a18f64e94d7cb7aeeb1798` |
+| nTime | `1796428800` (2026-12-05 00:00:00 UTC) |
+| nNonce | `327452573` |
+| nBits | `0x1d00ffff` |
+
+The genesis block can be reproduced with `contrib/btcq/mine_genesis.py`.
+Run `--selftest` to check that the script reproduces Bitcoin's own genesis block.
+
+## Roadmap
+
+1. **Phase 1: fork setup** *(current)*. New genesis, network identity and branding.
+2. **Phase 2: post-quantum signatures.**
+   - A new witness version for post-quantum outputs, using ML-DSA (FIPS 204) and/or SLH-DSA (FIPS 205).
+   - Spending with ECDSA or Schnorr disabled on mainnet before launch.
+   - Block weight and fee rules adapted to the larger signatures.
+3. **Phase 3: public testnet**, with a block explorer, a wallet and seed nodes.
+4. **Phase 4: external security audit, then mainnet launch.**
+
+## Known open issues
+
+- Testnet3, testnet4 and signet still use Bitcoin's parameters. A dedicated BTCQ testnet is still to be done.
+- Unit and functional tests that hardcode Bitcoin's mainnet genesis or addresses need updating.
+- Difficulty adjustment: a new SHA-256 chain can easily be overpowered by Bitcoin miners (a 51% attack).
+  Options to decide before launch: per-block difficulty adjustment (such as ASERT), merge mining, or a different PoW.
+
+## License
+
+MIT, as for Bitcoin Core. See [COPYING](COPYING). This project is based on the work of the Bitcoin Core developers.

@@ -15,6 +15,7 @@ import argparse
 import base64
 import hashlib
 import json
+import multiprocessing
 import os
 import struct
 import time
@@ -64,24 +65,33 @@ def parent_coinbase(aux_hash_hex):
     return tx
 
 
-def mine_one(rpc, address):
-    aux = rpc("createauxblock", address)
-    target = int(aux["target"], 16)
-    coinbase = parent_coinbase(aux["hash"])
-    txid = dsha(coinbase)
-    prefix = struct.pack("<i", 0x20000000) + os.urandom(32) + txid + struct.pack("<II", int(time.time()), 0x1d00ffff)
-    started = time.time()
+def grind(job):
+    """Look for a parent header that meets the target, for at most job["seconds"]."""
+    prefix = job["prefix_base"] + os.urandom(32) + job["rest"]
+    target = job["target"]
+    deadline = time.time() + job["seconds"]
     for nonce in range(1 << 32):
         header = prefix + struct.pack("<I", nonce)
         if int.from_bytes(dsha(header), "little") <= target:
-            break
-        if nonce % 200000 == 0 and nonce and (time.time() - started > 300 or rpc("getbestblockhash") != aux["previousblockhash"]):
-            return None  # the tip moved or the template is old: take a fresh one
-    auxpow = (coinbase + b"\x00" * 32 + compact_size(0) + struct.pack("<i", 0)
-              + compact_size(0) + struct.pack("<i", 0) + header)
-    if rpc("submitauxblock", aux["hash"], auxpow.hex()):
-        return aux
+            return header
+        if nonce % 100000 == 0 and time.time() > deadline:
+            return None
     return None
+
+
+def mine_one(rpc, address, pool, workers):
+    aux = rpc("createauxblock", address)
+    coinbase = parent_coinbase(aux["hash"])
+    job = {"prefix_base": struct.pack("<i", 0x20000000), "rest": dsha(coinbase) + struct.pack("<II", int(time.time()), 0x1d00ffff),
+           "target": int(aux["target"], 16), "seconds": 20}
+    while True:
+        for header in pool.imap_unordered(grind, [job] * workers):
+            if header:
+                auxpow = (coinbase + b"\x00" * 32 + compact_size(0) + struct.pack("<i", 0)
+                          + compact_size(0) + struct.pack("<i", 0) + header)
+                return aux if rpc("submitauxblock", aux["hash"], auxpow.hex()) else None
+        if rpc("getbestblockhash") != aux["previousblockhash"]:
+            return None  # the tip moved: take a fresh template
 
 
 def main():
@@ -89,11 +99,13 @@ def main():
     p.add_argument("--rpc", default=os.environ.get("BTCQ_RPC"), required="BTCQ_RPC" not in os.environ)
     p.add_argument("--address", required=True)
     p.add_argument("--blocks", type=int, default=1)
+    p.add_argument("--threads", type=int, default=os.cpu_count())
     args = p.parse_args()
     rpc = Rpc(args.rpc)
+    pool = multiprocessing.Pool(args.threads)
     found = 0
     while found < args.blocks:
-        aux = mine_one(rpc, args.address)
+        aux = mine_one(rpc, args.address, pool, args.threads)
         if aux:
             found += 1
             print(f"merge-mined block {aux['height']} {aux['hash']}", flush=True)

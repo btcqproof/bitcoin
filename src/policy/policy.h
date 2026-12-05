@@ -41,7 +41,9 @@ inline constexpr unsigned int MIN_STANDARD_TX_NONWITNESS_SIZE{65};
 /** Maximum number of signature check operations in an IsStandard() P2SH script */
 inline constexpr unsigned int MAX_P2SH_SIGOPS{15};
 /** The maximum number of sigops we're willing to relay/mine in a single tx */
-inline constexpr unsigned int MAX_STANDARD_TX_SIGOPS_COST{MAX_BLOCK_SIGOPS_COST/5};
+// BTCQ: kept at Bitcoin's value (its 80'000 block limit / 5); it is not scaled with the block limit,
+// because the standard transaction weight (MAX_STANDARD_TX_WEIGHT) is not scaled either.
+inline constexpr unsigned int MAX_STANDARD_TX_SIGOPS_COST{16'000};
 /** The maximum number of potentially executed legacy signature operations in a single standard tx */
 inline constexpr unsigned int MAX_TX_LEGACY_SIGOPS{2'500};
 /** Default for -incrementalrelayfee, which sets the minimum feerate increase for mempool limiting or replacement **/

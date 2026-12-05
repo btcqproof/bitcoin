@@ -345,7 +345,7 @@ void BlockManager::FindFilesToPrune(
     // other half will be reserved for the most-work chainstate.
     const int num_chainstates{chainman.HistoricalChainstate() ? 2 : 1};
     const auto target = std::max(
-        MIN_DISK_SPACE_FOR_BLOCK_FILES, GetPruneTarget() / num_chainstates);
+        MinDiskSpaceForBlockFiles(GetParams().GetChainType()), GetPruneTarget() / num_chainstates);
     const uint64_t target_sync_height = chainman.m_best_header->nHeight;
 
     if (chain.m_chain.Height() < 0 || target == 0) {

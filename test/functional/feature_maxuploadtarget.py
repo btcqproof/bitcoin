@@ -29,7 +29,9 @@ from test_framework.util import (
 from test_framework.wallet import MiniWallet
 
 
-UPLOAD_TARGET_MB = 800
+# BTCQ: 2448 (was 800). The node reserves 144 * MAX_BLOCK_SERIALIZED_SIZE (16M) bytes per day for
+# relaying new blocks, so raise the target by the extra 1728M of buffer to keep ~263MB for historical blocks.
+UPLOAD_TARGET_MB = 2448
 
 
 class TestP2PConn(P2PInterface):
@@ -106,11 +108,11 @@ class MaxUploadTest(BitcoinTestFramework):
         getdata_request.inv.append(CInv(MSG_BLOCK, big_old_block))
 
         max_bytes_per_day = UPLOAD_TARGET_MB * 1024 *1024
-        daily_buffer = 144 * 4000000
+        daily_buffer = 144 * 16000000  # BTCQ: MAX_BLOCK_SERIALIZED_SIZE is 16M (was 144 * 4000000)
         max_bytes_available = max_bytes_per_day - daily_buffer
         success_count = max_bytes_available // old_block_size
 
-        # 576MB will be reserved for relaying new blocks, so expect this to
+        # 2304MB will be reserved for relaying new blocks, so expect this to
         # succeed for ~235 tries.
         for i in range(success_count):
             p2p_conns[0].send_and_ping(getdata_request)
@@ -131,9 +133,9 @@ class MaxUploadTest(BitcoinTestFramework):
 
         # Requesting the current block on p2p_conns[1] should succeed indefinitely,
         # even when over the max upload target.
-        # We'll try 800 times
+        # BTCQ: We'll try 2600 times (was 800) to exceed the larger UPLOAD_TARGET_MB
         getdata_request.inv = [CInv(MSG_BLOCK, big_new_block)]
-        for i in range(800):
+        for i in range(2600):
             p2p_conns[1].send_and_ping(getdata_request)
             assert_equal(p2p_conns[1].block_receive_map[big_new_block], i+1)
 

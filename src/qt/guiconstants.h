@@ -58,6 +58,6 @@ inline constexpr int TOOLTIP_WRAP_THRESHOLD = 80;
 inline constexpr uint64_t GB_BYTES{1'000'000'000};
 
 // Default prune target displayed in GUI.
-inline constexpr int DEFAULT_PRUNE_TARGET_GB{2};
+inline constexpr int DEFAULT_PRUNE_TARGET_GB{7}; // at least MIN_DISK_SPACE_FOR_BLOCK_FILES (6 GiB)
 
 #endif // BITCOIN_QT_GUICONSTANTS_H

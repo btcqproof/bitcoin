@@ -76,15 +76,20 @@ class SignalInterrupt;
 inline constexpr unsigned int MIN_BLOCKS_TO_KEEP = 288;
 inline constexpr signed int DEFAULT_CHECKBLOCKS = 6;
 inline constexpr int DEFAULT_CHECKLEVEL{3};
-// Require that user allocate at least 550 MiB for block & undo files (blk???.dat and rev???.dat)
-// At 1MB per block, 288 blocks = 288MB.
-// Add 15% for Undo data = 331MB
-// Add 20% for Orphan block rate = 397MB
-// We want the low water mark after pruning to be at least 397 MB and since we prune in
-// full block file chunks, we need the high water mark which triggers the prune to be
-// one 128MB block file + added 15% undo data = 147MB greater for a total of 545MB
-// Setting the target to >= 550 MiB will make it likely we can respect the target.
-inline constexpr uint64_t MIN_DISK_SPACE_FOR_BLOCK_FILES{550_MiB};
+// Require that user allocate at least 6 GiB for block & undo files (blk???.dat and rev???.dat)
+// BTCQ blocks can be up to 16 MB (MAX_BLOCK_WEIGHT 16M, mostly ML-DSA witness data).
+// At 16MB per block, 288 blocks = 4608MB.
+// Undo data is small for P2MLDSA spends (the spent output, not the signature): add 5% = 4838MB
+// Add 20% for Orphan block rate = 5806MB
+// Since we prune in full block file chunks, the high water mark is one 128MB block file
+// + undo data greater, for a total of about 5940MB. Round up to 6 GiB.
+inline constexpr uint64_t MIN_DISK_SPACE_FOR_BLOCK_FILES{6_GiB};
+// Regtest keeps Bitcoin Core's 550 MiB, so tests can exercise pruning with small chains.
+inline constexpr uint64_t MIN_DISK_SPACE_FOR_BLOCK_FILES_REGTEST{550_MiB};
+inline uint64_t MinDiskSpaceForBlockFiles(ChainType chain)
+{
+    return chain == ChainType::REGTEST ? MIN_DISK_SPACE_FOR_BLOCK_FILES_REGTEST : MIN_DISK_SPACE_FOR_BLOCK_FILES;
+}
 
 /** Maximum number of dedicated script-checking threads allowed */
 inline constexpr int MAX_SCRIPTCHECK_THREADS{15};

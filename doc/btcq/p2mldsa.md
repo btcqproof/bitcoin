@@ -85,10 +85,39 @@ On regtest, `-test=pqonly` turns the rule on.
 | Witness per input | 66 bytes | 5,268 bytes (3,309 signature + 1,952 key + 7 length bytes) |
 | Input weight | ~230 WU | ~5,430 WU (~1,360 vbytes) |
 
-With Bitcoin's 4,000,000 WU block limit, a block holds about 690 payments with 1 input and
-2 outputs (5,818 WU each), against about 6,500 with Schnorr. Witness data still gets the
-SegWit discount. Raising the block weight or changing the discount is an open question,
-to be settled before mainnet.
+A payment with 1 input and 2 outputs weighs 5,818 WU (1,455 vbytes), about 10 times a P2WPKH
+payment. With Bitcoin's 4,000,000 WU limit a block would hold only about 690 of them, about
+1 transaction per second.
+
+### Block limits
+
+BTCQ raises the block limits 4 times (`src/consensus/consensus.h`):
+
+| | Bitcoin | BTCQ |
+|---|---|---|
+| `MAX_BLOCK_WEIGHT` | 4,000,000 WU | 16,000,000 WU |
+| `MAX_BLOCK_SERIALIZED_SIZE` | 4,000,000 bytes | 16,000,000 bytes |
+| `MAX_BLOCK_SIGOPS_COST` | 80,000 | 320,000 |
+| `MAX_PROTOCOL_MESSAGE_LENGTH` (P2P) | 4,000,000 bytes | 16,000,000 bytes |
+| Minimum `-prune` target | 550 MiB | 6 GiB (regtest: 550 MiB) |
+
+A block holds about 2,750 such payments (about 4.6 per second), close to the number of
+transactions in a typical Bitcoin block today. A full block is about 15 MB.
+
+- **No special discount for ML-DSA.** Witness data keeps the normal SegWit discount. A larger
+  discount would let the same number of bytes into a block under a different name: raising
+  the limit is simpler and easier to reason about.
+- **Why now.** Raising the limit after launch needs a hard fork. Lowering it needs only a
+  soft fork, and miners can build smaller blocks at any time with `-blockmaxweight`.
+- **Standard transactions are unchanged:** `MAX_STANDARD_TX_WEIGHT` stays 400,000 WU (about
+  75 ML-DSA inputs) and `MAX_STANDARD_TX_SIGOPS_COST` stays 16,000.
+- **Disk.** If every block were full, the chain would grow about 780 GB a year. Pruned nodes
+  keep about 6 GB of blocks. Outputs hold only a 32-byte hash of the key, so the UTXO set grows
+  no faster than Bitcoin's. Signatures and keys are about 95% of block data, so nodes could
+  later drop the witnesses of old blocks (local policy, no consensus change).
+- **Verification.** One ML-DSA-65 verification takes about 0.18 ms on one core (measured on
+  the build machine), so a full block of about 2,750 takes about 0.5 s, less with parallel
+  script checking.
 
 ### Why ML-DSA-65
 
@@ -200,5 +229,5 @@ They need their test data regenerated, or need to run on regtest:
 - A signature cache for ML-DSA verification (`CachingTransactionSignatureChecker`).
 - Mining software support: `getblocktemplate` users must put the coinbase reward in a P2MLDSA output.
 - PSBT fields for partial P2MLDSA data (only complete signatures are stored today), and hardware wallet support.
-- Choosing block weight and fee policy for the larger witnesses.
+- Witness pruning: an option to drop the signatures of old, validated blocks.
 - An external review of all of the above.

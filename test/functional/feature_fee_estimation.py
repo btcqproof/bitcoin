@@ -546,8 +546,9 @@ class EstimateFeeTest(BitcoinTestFramework):
         high_feerate = Decimal("0.004")
         self.broadcast_and_maybe_mine(node0, high_feerate, TXS_COUNT, 6, miner)
         self.log.info("Test estimatesmartfee returns block policy estimator estimate when mempool is higher")
-        # Add 10 large insane-feerate transactions enough to generate a block template
-        num_txs = 10
+        # Add large insane-feerate transactions enough to generate a block template
+        # BTCQ: 40 txs (was 10) so each tx stays under the 100k-vbyte standard limit with 16M-weight blocks
+        num_txs = 40
         target_vsize = int(((MAX_BLOCK_WEIGHT - DEFAULT_BLOCK_RESERVED_WEIGHT) / WITNESS_SCALE_FACTOR) / num_txs)
         utxos = [self.wallet.get_utxo(confirmed_only=True) for _ in range(num_txs)]
         insane_feerate = Decimal("0.01")
@@ -569,6 +570,9 @@ class EstimateFeeTest(BitcoinTestFramework):
         # transactions so the mempool estimate is now the lower of the two.
         self.generate(node0, 1, sync_fun=lambda: None)
         assert_equal(node0.getmempoolinfo()['size'], 0)
+        # BTCQ: with 4x more spike txs there are not enough confirmed coins left; rescan so the
+        # now-confirmed change outputs of the spike txs can be spent.
+        self.wallet.rescan_utxos()
         low_feerate = Decimal("0.00004")
         low_utxos = [self.wallet.get_utxo(confirmed_only=True) for _ in range(num_txs)]
         self.send_transactions(low_utxos, low_feerate, target_vsize)
@@ -602,10 +606,19 @@ class EstimateFeeTest(BitcoinTestFramework):
         assert "feerate" in self.nodes[0].estimatesmartfee(1, "economical", {"fee_rate_estimator": "block_policy"})
         assert_equal(self.nodes[0].estimatesmartfee(1, "economical", {"fee_rate_estimator": "auto"})["estimator"], "mempool_policy")
         anyone_can_spend_script = CScript([OP_TRUE]).hex()
-        quarter_block_vsize = int(MAX_BLOCK_WEIGHT / WITNESS_SCALE_FACTOR / 4)
+        # BTCQ: with 16M-weight blocks a quarter-block tx would exceed the 100k-vbyte standard limit,
+        # so fill 3/4 of the block with a chain of 30 unseen txs of 1/40 block each (was 3 of 1/4).
+        num_unseen_txs = 30
+        unseen_tx_vsize = int(MAX_BLOCK_WEIGHT / WITNESS_SCALE_FACTOR / 40)
+        # BTCQ: refresh confirmations so enough confirmed coins remain after the 4x larger spike test.
+        self.wallet.rescan_utxos()
         expected_stats = []
         for _ in range(MEMPOOL_HEALTH_WINDOW):
-            unseen_txs = [make_tx(self.wallet, self.wallet.get_utxo(confirmed_only=True), 10, quarter_block_vsize) for _ in range(3)]
+            unseen_txs = []
+            utxo = self.wallet.get_utxo(confirmed_only=True)
+            for _ in range(num_unseen_txs):
+                unseen_txs.append(make_tx(self.wallet, utxo, 10, unseen_tx_vsize))
+                utxo = unseen_txs[-1]["new_utxo"]
             mempool_txs = [self.wallet.send_self_transfer(from_node=self.nodes[1]) for _ in range(3)]
             self.sync_mempools([self.nodes[0], self.nodes[1]])
             self.generateblock(self.nodes[1], output=f"raw({anyone_can_spend_script})",

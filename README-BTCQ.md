@@ -47,9 +47,10 @@ Run `--selftest` to check that the script reproduces Bitcoin's own genesis block
      consensus, and the rule that every output must be P2MLDSA or OP_RETURN (mainnet and the
      test networks; regtest only with `-test=pqonly`). Wallet: `mldsa()` descriptors, ML-DSA
      addresses only (`btcq1z…`), signing, PSBT, encryption, backups. GUI: BTCQ branding,
-     `btcq:` payment links, ML-DSA addresses in the Receive tab.
+     `btcq:` payment links, ML-DSA addresses in the Receive tab. Block weight limit raised
+     to 16,000,000 WU for the larger signatures.
      See [doc/btcq/p2mldsa.md](doc/btcq/p2mldsa.md).
-   - To do: a signature cache, block weight and fee rules for the larger signatures.
+   - To do: a signature cache, review.
 3. **Phase 3: public testnet**, with a block explorer, a wallet and seed nodes.
 4. **Phase 4: external security audit, then mainnet launch.**
 

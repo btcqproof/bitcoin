@@ -5,7 +5,7 @@ Its goal is security against quantum computers from block 0.
 
 Website: https://btcquantumproof.com
 
-> **Status: early development (Phase 1).** There is no mainnet, no coin sale and no premine.
+> **Status: public testnet (Phase 3).** There is no mainnet yet, no coin sale and no premine.
 > The genesis block's output is `OP_RETURN` and can never be spent.
 
 ## Chain parameters (mainnet)

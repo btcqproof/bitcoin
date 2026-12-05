@@ -49,6 +49,8 @@
 #include <memory>
 
 #include <QApplication>
+#include <QColor>
+#include <QPalette>
 #include <QDebug>
 #include <QLatin1String>
 #include <QLibraryInfo>
@@ -216,6 +218,13 @@ void BitcoinApplication::setupPlatformStyle()
     if (!platformStyle) // Fall back to "other" if specified name not found
         platformStyle = PlatformStyle::instantiate("other");
     assert(platformStyle);
+
+    // BTCQ: brand accent for selections and links, the green of btcquantumproof.com
+    QPalette palette = QApplication::palette();
+    palette.setColor(QPalette::Highlight, QColor(0x00, 0x8a, 0x50));
+    palette.setColor(QPalette::HighlightedText, Qt::white);
+    palette.setColor(QPalette::Link, QColor(0x00, 0x8a, 0x50));
+    QApplication::setPalette(palette);
 }
 
 BitcoinApplication::~BitcoinApplication()

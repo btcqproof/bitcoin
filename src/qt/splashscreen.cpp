@@ -31,9 +31,9 @@ SplashScreen::SplashScreen(const NetworkStyle* networkStyle)
 {
     // set reference point, paddings
     int paddingRight            = 50;
-    int paddingTop              = 50;
-    int titleVersionVSpace      = 17;
-    int titleCopyrightVSpace    = 40;
+    int paddingTop              = 118;
+    int titleVersionVSpace      = 50;
+    int titleCopyrightVSpace    = 70;
 
     float fontFactor            = 1.0;
     float devicePixelRatio      = 1.0;
@@ -55,17 +55,22 @@ SplashScreen::SplashScreen(const NetworkStyle* networkStyle)
     pixmap.setDevicePixelRatio(devicePixelRatio);
 
     QPainter pixPaint(&pixmap);
-    pixPaint.setPen(QColor(100,100,100));
+    pixPaint.setRenderHint(QPainter::Antialiasing);
+    pixPaint.setRenderHint(QPainter::SmoothPixmapTransform);
 
-    // draw a slightly radial gradient
-    QRadialGradient gradient(QPoint(0,0), splashSize.width()/devicePixelRatio);
-    gradient.setColorAt(0, Qt::white);
-    gradient.setColorAt(1, QColor(247,247,247));
+    // BTCQ: the dark green of btcquantumproof.com, lighter behind the logo
+    QRadialGradient gradient(QPoint(110, 150), splashSize.width()/devicePixelRatio);
+    gradient.setColorAt(0, QColor(0x0b, 0x3d, 0x24));
+    gradient.setColorAt(0.55, QColor(0x04, 0x21, 0x0f));
+    gradient.setColorAt(1, QColor(0x02, 0x12, 0x08));
     QRect rGradient(QPoint(0,0), splashSize);
     pixPaint.fillRect(rGradient, gradient);
 
-    // draw the bitcoin icon, expected size of PNG: 1024x1024
-    QRect rectIcon(QPoint(-150,-122), QSize(430,430));
+    // a thin brand-green line along the bottom
+    pixPaint.fillRect(QRect(0, 320 - 4, 480, 4), QColor(0x19, 0xc7, 0x79));
+
+    // draw the BTCQ logo, expected size of PNG: 1024x1024
+    QRect rectIcon(QPoint(26, 66), QSize(170, 170));
 
     const QSize requiredSize(1024,1024);
     QPixmap icon(networkStyle->getAppIcon().pixmap(requiredSize));
@@ -80,10 +85,19 @@ SplashScreen::SplashScreen(const NetworkStyle* networkStyle)
         fontFactor = fontFactor * 176 / titleTextWidth;
     }
 
-    pixPaint.setFont(QFont(font, 33*fontFactor));
+    QFont titleFont(font, 33*fontFactor);
+    titleFont.setWeight(QFont::Bold);
+    pixPaint.setFont(titleFont);
     fm = pixPaint.fontMetrics();
     titleTextWidth  = GUIUtil::TextWidth(fm, titleText);
+    pixPaint.setPen(Qt::white);
     pixPaint.drawText(pixmap.width()/devicePixelRatio-titleTextWidth-paddingRight,paddingTop,titleText);
+
+    // BTCQ: tagline under the title
+    pixPaint.setFont(QFont(font, 11*fontFactor));
+    pixPaint.setPen(QColor(0x19, 0xc7, 0x79));
+    pixPaint.drawText(pixmap.width()/devicePixelRatio-titleTextWidth-paddingRight+2, paddingTop+25, QString("Bitcoin Quantum Proof"));
+    pixPaint.setPen(QColor(0xa9, 0xd9, 0xbf));
 
     pixPaint.setFont(QFont(font, 15*fontFactor));
 
@@ -166,7 +180,7 @@ static void InitMessage(SplashScreen *splash, const std::string &message)
         Qt::QueuedConnection,
         Q_ARG(QString, QString::fromStdString(message)),
         Q_ARG(int, Qt::AlignBottom|Qt::AlignHCenter),
-        Q_ARG(QColor, QColor(55,55,55)));
+        Q_ARG(QColor, QColor(0xa9, 0xd9, 0xbf)));
     assert(invoked);
 }
 

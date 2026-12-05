@@ -62,6 +62,7 @@
 #include <node/mempool_args.h>
 #include <node/mempool_persist.h>
 #include <node/mempool_persist_args.h>
+#include <node/internal_miner.h>
 #include <node/mining_args.h>
 #include <node/mining_types.h>
 #include <node/peerman_args.h>
@@ -325,6 +326,7 @@ void Shutdown(NodeContext& node)
     StopREST();
     StopRPC();
     StopHTTPServer();
+    if (node.internal_miner) node.internal_miner->Stop();
     for (auto& client : node.chain_clients) {
         try {
             client->stop();

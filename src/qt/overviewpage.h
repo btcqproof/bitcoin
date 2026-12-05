@@ -11,6 +11,7 @@
 #include <memory>
 
 class ClientModel;
+class MiningWidget;
 class TransactionFilterProxy;
 class TxViewDelegate;
 class PlatformStyle;
@@ -49,6 +50,7 @@ protected:
     void changeEvent(QEvent* e) override;
 
 private:
+    MiningWidget* m_mining{nullptr};
     Ui::OverviewPage *ui;
     ClientModel* clientModel{nullptr};
     WalletModel* walletModel{nullptr};

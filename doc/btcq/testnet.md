@@ -38,6 +38,25 @@ Ask the faucet for coins, or mine: point a SHA-256d miner at the pool with your 
 as the user name. In solo mode, whoever finds a block gets its whole reward, paid by the
 block itself to that address.
 
+Testnet release builds start on the testnet by default (they are built with
+`-DBTCQ_DEFAULT_CHAIN=testnet4`), so `-testnet4` can be left out with them; `-chain=main`
+selects mainnet. Builds from source start on mainnet unless built with that option.
+
+## Mining from the desktop app or the node
+
+The desktop app has a **Mining** box on its Overview page: **Start mining** mines with the
+computer's processor, with the chosen number of threads, to a new address of the wallet; it
+shows the state, the hash rate and the blocks found. The node does the same with:
+
+```
+bitcoin-cli -testnet4 setgenerate true 4 tbtcq1z...    # start, 4 threads (-1: every core)
+bitcoin-cli -testnet4 getgenerate                       # state, hashespersec, blocks
+bitcoin-cli -testnet4 setgenerate false                 # stop
+```
+
+The built-in miner waits while the node has no peers or is still syncing, so it does not mine
+an old or private chain. Mined coins can be spent after 100 blocks.
+
 ## Verifying downloads
 
 `SHA256SUMS` is signed with the BTCQ release key (`contrib/btcq/release-key.asc`,

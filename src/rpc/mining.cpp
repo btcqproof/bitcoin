@@ -26,6 +26,7 @@
 #include <netbase.h>
 #include <node/blockstorage.h>
 #include <node/context.h>
+#include <node/internal_miner.h>
 #include <node/miner.h>
 #include <node/mining_args.h>
 #include <node/mining_types.h>
@@ -63,6 +64,7 @@
 #include <versionbits.h>
 
 #include <algorithm>
+#include <thread>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -1346,6 +1348,103 @@ static RPCMethod submitauxblock()
     };
 }
 
+static GlobalMutex g_internal_miner_mutex;
+
+static node::InternalMiner& EnsureInternalMiner(NodeContext& node)
+{
+    EnsureMining(node);
+    EnsureChainman(node);
+    LOCK(g_internal_miner_mutex);
+    if (!node.internal_miner) node.internal_miner = std::make_unique<node::InternalMiner>(node);
+    return *node.internal_miner;
+}
+
+static UniValue InternalMinerStatus(node::InternalMiner& miner)
+{
+    const auto st{miner.GetStatus()};
+    UniValue obj(UniValue::VOBJ);
+    obj.pushKV("generate", st.running);
+    obj.pushKV("state", st.state);
+    obj.pushKV("threads", st.threads);
+    obj.pushKV("address", st.address);
+    obj.pushKV("hashespersec", st.hashrate);
+    obj.pushKV("hashes", st.hashes);
+    obj.pushKV("blocks", st.blocks_found);
+    if (!st.last_block.IsNull()) obj.pushKV("lastblock", st.last_block.GetHex());
+    return obj;
+}
+
+static const RPCResult INTERNAL_MINER_RESULT{
+    RPCResult::Type::OBJ, "", "",
+    {
+        {RPCResult::Type::BOOL, "generate", "Whether the built-in miner is running"},
+        {RPCResult::Type::STR, "state", "mining, waiting for peers, waiting for sync, or stopped"},
+        {RPCResult::Type::NUM, "threads", "Number of mining threads"},
+        {RPCResult::Type::STR, "address", "Address the mined blocks pay to"},
+        {RPCResult::Type::NUM, "hashespersec", "Recent hash rate of the built-in miner"},
+        {RPCResult::Type::NUM, "hashes", "Hashes tried since the miner was started"},
+        {RPCResult::Type::NUM, "blocks", "Blocks found since the miner was started"},
+        {RPCResult::Type::STR_HEX, "lastblock", /*optional=*/true, "Hash of the last block found"},
+    }};
+
+static RPCMethod setgenerate()
+{
+    return RPCMethod{"setgenerate",
+        "BTCQ: switch the built-in CPU miner on or off.\n"
+        "It mines blocks paying to the given address, and waits while the node is syncing or has no peers.",
+        {
+            {"generate", RPCArg::Type::BOOL, RPCArg::Optional::NO, "true to start mining, false to stop"},
+            {"genproclimit", RPCArg::Type::NUM, RPCArg::Default{1}, "Number of threads; -1 for one per CPU core"},
+            {"address", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "Address to mine to (required to start)"},
+        },
+        INTERNAL_MINER_RESULT,
+        RPCExamples{
+            HelpExampleCli("setgenerate", "true 2 \"myaddress\"") + HelpExampleCli("setgenerate", "false")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
+{
+    NodeContext& node = EnsureAnyNodeContext(request.context);
+    node::InternalMiner& miner{EnsureInternalMiner(node)};
+    if (!request.params[0].get_bool()) {
+        miner.Stop();
+        return InternalMinerStatus(miner);
+    }
+    if (request.params[2].isNull()) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "An address to mine to is required");
+    }
+    const std::string address{request.params[2].get_str()};
+    const CTxDestination destination{DecodeDestination(address)};
+    if (!IsValidDestination(destination)) {
+        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid address");
+    }
+    const int cores{std::max(1, int(std::thread::hardware_concurrency()))};
+    int threads{request.params[1].isNull() ? 1 : request.params[1].getInt<int>()};
+    if (threads < 0) threads = cores;
+    if (threads == 0) {
+        miner.Stop();
+        return InternalMinerStatus(miner);
+    }
+    threads = std::min(threads, cores);
+    miner.Start(GetScriptForDestination(destination), address, threads);
+    return InternalMinerStatus(miner);
+},
+    };
+}
+
+static RPCMethod getgenerate()
+{
+    return RPCMethod{"getgenerate",
+        "BTCQ: status of the built-in CPU miner (see setgenerate).",
+        {},
+        INTERNAL_MINER_RESULT,
+        RPCExamples{HelpExampleCli("getgenerate", "")},
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
+{
+    NodeContext& node = EnsureAnyNodeContext(request.context);
+    return InternalMinerStatus(EnsureInternalMiner(node));
+},
+    };
+}
+
 void RegisterMiningRPCCommands(CRPCTable& t)
 {
     static const CRPCCommand commands[]{
@@ -1358,6 +1457,8 @@ void RegisterMiningRPCCommands(CRPCTable& t)
         {"mining", &submitheader},
         {"mining", &createauxblock},
         {"mining", &submitauxblock},
+        {"mining", &setgenerate},
+        {"mining", &getgenerate},
 
         {"hidden", &generatetoaddress},
         {"hidden", &generatetodescriptor},

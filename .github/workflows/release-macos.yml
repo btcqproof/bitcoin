@@ -78,8 +78,11 @@ jobs:
 
       - name: Build
         run: |
+          # testnet-* tags make builds that start on the public testnet; v* tags start on mainnet.
+          CHAIN=main; case "$GITHUB_REF_NAME" in testnet-*) CHAIN=testnet4;; esac
           cmake -B build --toolchain depends/${{ matrix.host }}/toolchain.cmake -DBUILD_GUI=ON \
-            -DBUILD_TX=ON -DBUILD_UTIL=ON -DBUILD_WALLET_TOOL=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF
+            -DBUILD_TX=ON -DBUILD_UTIL=ON -DBUILD_WALLET_TOOL=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF \
+            -DBTCQ_DEFAULT_CHAIN=$CHAIN
           cmake --build build -j "$(sysctl -n hw.ncpu)"
 
       - name: App bundle

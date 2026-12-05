@@ -3,6 +3,8 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
+#include <bitcoin-build-config.h> // IWYU pragma: keep
+
 #include <common/args.h>
 
 #include <chainparamsbase.h>
@@ -922,6 +924,12 @@ std::string ArgsManager::GetChainTypeString() const
     return std::get<std::string>(arg);
 }
 
+ChainType BtcqDefaultChain()
+{
+    static const ChainType chain{ChainTypeFromString(BTCQ_DEFAULT_CHAIN).value_or(ChainType::MAIN)};
+    return chain;
+}
+
 std::variant<ChainType, std::string> ArgsManager::GetChainArg() const
 {
     auto get_net = [&](const std::string& arg) {
@@ -951,7 +959,9 @@ std::variant<ChainType, std::string> ArgsManager::GetChainArg() const
     if (fSigNet) return ChainType::SIGNET;
     if (fTestNet) return ChainType::TESTNET;
     if (fTestNet4) return ChainType::TESTNET4;
-    return ChainType::MAIN;
+    // BTCQ: testnet release builds default to the public testnet (BTCQ_DEFAULT_CHAIN=testnet4);
+    // -chain=main still selects mainnet in them.
+    return BtcqDefaultChain();
 }
 
 bool ArgsManager::UseDefaultSection(const std::string& arg) const

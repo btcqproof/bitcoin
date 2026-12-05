@@ -29,6 +29,9 @@
 /* Copyright year */
 #define COPYRIGHT_YEAR @COPYRIGHT_YEAR@
 
+/* BTCQ: network used when no chain option is given ("main" or "testnet4") */
+#define BTCQ_DEFAULT_CHAIN "@BTCQ_DEFAULT_CHAIN@"
+
 /* Define if external signer support is enabled */
 #cmakedefine ENABLE_EXTERNAL_SIGNER 1
 

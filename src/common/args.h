@@ -22,6 +22,9 @@
 #include <variant>
 #include <vector>
 
+/** BTCQ: the network used when no chain option is given (build option BTCQ_DEFAULT_CHAIN). */
+ChainType BtcqDefaultChain();
+
 class ArgsManager;
 
 extern const char * const BITCOIN_CONF_FILENAME;
@@ -357,7 +360,7 @@ public:
 
     /**
      * Returns the appropriate chain type from the program arguments.
-     * @return ChainType::MAIN by default; raises runtime error if an invalid
+     * @return BtcqDefaultChain() (main unless built with BTCQ_DEFAULT_CHAIN) by default; raises runtime error if an invalid
      * combination, or unknown chain is given.
      */
     ChainType GetChainType() const EXCLUSIVE_LOCKS_REQUIRED(!cs_args);

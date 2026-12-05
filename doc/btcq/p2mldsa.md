@@ -216,13 +216,12 @@ signature. Fee estimation counts the largest witness items, 5,268 bytes (a 3,310
 | `test/functional/wallet_p2mldsa.py` | pass: addresses, a wallet spend (5,818 WU, 1,455 vbytes, with the fee exactly as estimated), restart, encryption, PSBT, restore from a descriptor backup, and the `-test=pqonly` rules. |
 | `script_tests`, `transaction_tests` | pass |
 
-These inherited unit tests fail because their fixed data assumes Bitcoin **mainnet**
-parameters, which BTCQ changed on purpose: the currency unit, address and key prefixes,
-the P2P port, the network magic, a minimum chain work of zero, and `pq_only_outputs`.
-They need their test data regenerated, or need to run on regtest:
-`amount_tests`, `bip324_tests`, `bloom_tests`, `descriptor_tests`, `key_io_tests`,
-`key_tests`, `miner_tests`, `net_peer_connection_tests`, `rpc_tests`,
-`script_standard_tests`, `util_tests`, `validation_chainstatemanager_tests`.
+The whole unit test suite (`ctest`) and functional test suite (`test_runner.py`) pass.
+Inherited tests whose fixed data assumed Bitcoin mainnet parameters (currency unit,
+address and key prefixes, ports, network magic, BIP324 vectors, mainnet chain data) were
+regenerated for BTCQ, with the generators in `contrib/testgen/`, or moved to regtest
+where mainnet now accepts only P2MLDSA outputs. On a machine that also runs a BTCQ node,
+run the functional tests with `TEST_RUNNER_PORT_MIN=20000` to avoid its ports.
 
 ## Signature cache
 

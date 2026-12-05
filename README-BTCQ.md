@@ -5,7 +5,7 @@ Its goal is security against quantum computers from block 0.
 
 Website: https://btcquantumproof.com
 
-> **Status: public testnet (Phase 3).** There is no mainnet yet, no coin sale and no premine.
+> **Status: public testnet (Phase 3 done).** There is no mainnet yet, no coin sale and no premine.
 > The genesis block's output is `OP_RETURN` and can never be spent.
 
 ## Chain parameters (mainnet)
@@ -56,7 +56,7 @@ Run `--selftest` to check that the script reproduces Bitcoin's own genesis block
      [doc/btcq/chain-security.md](doc/btcq/chain-security.md) and
      [doc/btcq/merged-mining.md](doc/btcq/merged-mining.md).
    - Valid ML-DSA signatures are cached, so a transaction is not verified again when its block arrives.
-3. **Phase 3: public testnet** *(started)*: `-testnet4`, explorer, faucet, pool and seed node.
+3. **Phase 3: public testnet** *(done, live since 5 December 2026)*: `-testnet4`, explorer, faucet, pool and seed node.
    See [doc/btcq/testnet.md](doc/btcq/testnet.md).
 4. **Phase 4: mainnet launch**, announced in advance. Review and audits are welcome at any stage.
 

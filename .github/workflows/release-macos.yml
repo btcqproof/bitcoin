@@ -1,0 +1,136 @@
+# Copyright (c) 2026 The BTCQ developers
+# Distributed under the MIT software license, see the accompanying
+# file COPYING or https://opensource.org/license/mit.
+#
+# macOS release builds (Apple Silicon and Intel), made on GitHub's macOS runners.
+#
+# The macOS SDK is taken from the runner's own Xcode with contrib/macdeploy/gen-sdk.py,
+# then BTCQ is built with depends exactly as for a cross build: static Qt and libraries,
+# minimum macOS 14. The app is ad-hoc signed (required on Apple Silicon); it is not
+# notarized, so users open it the first time with right-click > Open.
+#
+# Runs on a tag (v*, testnet-*) or by hand (Actions > macOS release > Run workflow).
+# A tag run also attaches the files to a GitHub release for that tag.
+
+name: macOS release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*', 'testnet-*']
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  macos:
+    name: 'macOS ${{ matrix.arch }}'
+    runs-on: macos-15
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            host: arm64-apple-darwin
+          - arch: x86_64
+            host: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install --quiet llvm lld cmake make pkgconf bison
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+
+      - name: macOS SDK from the runner's Xcode
+        run: |
+          XCODE_APP=$(dirname "$(dirname "$(xcode-select -p)")")
+          echo "Xcode: $XCODE_APP"
+          python3 contrib/macdeploy/gen-sdk.py "$XCODE_APP" -o "$RUNNER_TEMP/sdk.tar"
+          mkdir -p depends/SDKs
+          tar -C depends/SDKs -xf "$RUNNER_TEMP/sdk.tar"
+          SDK_DIR=$(ls -d depends/SDKs/Xcode-*-extracted-SDK-with-libcxx-headers | head -1)
+          NAME=$(basename "$SDK_DIR")
+          V=${NAME#Xcode-}; V=${V%%-extracted-SDK-with-libcxx-headers}
+          echo "XCODE_VERSION=${V%-*}" >> "$GITHUB_ENV"
+          echo "XCODE_BUILD_ID=${V##*-}" >> "$GITHUB_ENV"
+          echo "SDK: $NAME"
+
+      - name: Restore depends
+        uses: actions/cache@v4
+        with:
+          path: |
+            depends/built
+            depends/sources
+          key: depends-${{ matrix.host }}-${{ env.XCODE_BUILD_ID }}-${{ hashFiles('depends/packages/*.mk', 'depends/Makefile', 'depends/funcs.mk', 'depends/hosts/*.mk', 'depends/builders/*.mk') }}
+
+      - name: Build depends
+        run: |
+          make -C depends -j "$(sysctl -n hw.ncpu)" HOST=${{ matrix.host }} \
+            XCODE_VERSION="$XCODE_VERSION" XCODE_BUILD_ID="$XCODE_BUILD_ID" NO_USDT=1
+
+      - name: Build
+        run: |
+          cmake -B build --toolchain depends/${{ matrix.host }}/toolchain.cmake -DBUILD_GUI=ON \
+            -DBUILD_TX=ON -DBUILD_UTIL=ON -DBUILD_WALLET_TOOL=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF
+          cmake --build build -j "$(sysctl -n hw.ncpu)"
+
+      - name: App bundle
+        run: |
+          cmake --build build --target deploy
+          ls -la build/dist build/*.zip 2>/dev/null || true
+
+      - name: Package
+        run: |
+          V=$(git rev-parse --short=7 HEAD)
+          OUT=btcq-$V-${{ matrix.arch }}-apple-darwin
+          mkdir -p "pkg/$OUT/bin"
+          for f in bitcoin bitcoind bitcoin-cli bitcoin-tx bitcoin-util bitcoin-wallet; do
+            cp "build/bin/$f" "pkg/$OUT/bin/$f"
+            strip "pkg/$OUT/bin/$f" || true
+            codesign --force --sign - "pkg/$OUT/bin/$f"
+          done
+          cp COPYING "pkg/$OUT/COPYING"
+          cp README-BTCQ.md "pkg/$OUT/README.md"
+          cp doc/btcq/testnet.md "pkg/$OUT/TESTNET.md"
+          tar -C pkg -czf "$OUT.tar.gz" "$OUT"
+          # The GUI app, ad-hoc signed.
+          APP=build/dist/BTCQ-Qt.app; [ -d "$APP" ] || APP=build/BTCQ-Qt.app
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          ditto -c -k --keepParent "$APP" "btcq-$V-${{ matrix.arch }}-macos-app.zip"
+          shasum -a 256 btcq-*.tar.gz btcq-*.zip | tee "SHA256SUMS-${{ matrix.arch }}"
+
+      - name: Check the binaries run
+        if: matrix.arch == 'arm64'
+        run: |
+          D=$(ls -d pkg/btcq-*/bin | head -1)
+          "$D/bitcoind" -version | head -1
+          APP=build/dist/BTCQ-Qt.app; [ -d "$APP" ] || APP=build/BTCQ-Qt.app
+          "$APP/Contents/MacOS/BTCQ-Qt" -version | head -1 || true
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: btcq-macos-${{ matrix.arch }}
+          path: |
+            btcq-*.tar.gz
+            btcq-*.zip
+            SHA256SUMS-*
+          retention-days: 30
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            btcq-*.tar.gz
+            btcq-*.zip
+            SHA256SUMS-*

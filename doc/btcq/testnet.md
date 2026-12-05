@@ -37,3 +37,18 @@ bitcoin-cli -testnet4 getnewaddress
 Ask the faucet for coins, or mine: point a SHA-256d miner at the pool with your address
 as the user name. In solo mode, whoever finds a block gets its whole reward, paid by the
 block itself to that address.
+
+## Verifying downloads
+
+`SHA256SUMS` is signed with the BTCQ release key (`contrib/btcq/release-key.asc`,
+fingerprint `3AA4 F08F FBCA FF6B 2935 E60B 6DDA A196 128A E3E7`):
+
+```
+gpg --import contrib/btcq/release-key.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
+Windows and macOS builds are not signed with an Authenticode or Apple Developer certificate
+yet: Windows may show a SmartScreen warning, and on macOS open the app the first time with
+right-click > Open. macOS builds are made by `.github/workflows/release-macos.yml`.

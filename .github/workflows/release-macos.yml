@@ -7,7 +7,7 @@
 # The macOS SDK is taken from the runner's own Xcode with contrib/macdeploy/gen-sdk.py,
 # then BTCQ is built with depends exactly as for a cross build: static Qt and libraries,
 # minimum macOS 14. The app is ad-hoc signed (required on Apple Silicon); it is not
-# notarized, so users open it the first time with right-click > Open.
+# notarized: on first start users allow it in System Settings > Privacy & Security > Open Anyway.
 #
 # Runs on a tag (v*, testnet-*) or by hand (Actions > macOS release > Run workflow).
 # A tag run also attaches the files to a GitHub release for that tag.

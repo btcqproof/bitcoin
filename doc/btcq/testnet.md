@@ -50,5 +50,6 @@ sha256sum -c SHA256SUMS --ignore-missing
 ```
 
 Windows and macOS builds are not signed with an Authenticode or Apple Developer certificate
-yet: Windows may show a SmartScreen warning, and on macOS open the app the first time with
-right-click > Open. macOS builds are made by `.github/workflows/release-macos.yml`.
+yet: Windows may show a SmartScreen warning. On macOS 15 and newer the first start shows
+"Apple could not verify...": click Done, then System Settings > Privacy & Security > Open Anyway
+(or run `xattr -dr com.apple.quarantine /Applications/BTCQ-Qt.app`). macOS builds are made by `.github/workflows/release-macos.yml`.

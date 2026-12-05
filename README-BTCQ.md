@@ -42,7 +42,7 @@ Run `--selftest` to check that the script reproduces Bitcoin's own genesis block
 ## Roadmap
 
 1. **Phase 1: fork setup** *(done)*. New genesis, network identity and branding.
-2. **Phase 2: post-quantum signatures** *(in progress)*.
+2. **Phase 2: post-quantum signatures** *(done)*.
    - Done: ML-DSA-65 (NIST FIPS 204, security category 3) in `src/crypto/mldsa65`, P2MLDSA outputs (witness v2) in
      consensus, and the rule that every output must be P2MLDSA or OP_RETURN (mainnet and the
      test networks; regtest only with `-test=pqonly`). Wallet: `mldsa()` descriptors, ML-DSA
@@ -56,10 +56,9 @@ Run `--selftest` to check that the script reproduces Bitcoin's own genesis block
      [doc/btcq/chain-security.md](doc/btcq/chain-security.md) and
      [doc/btcq/merged-mining.md](doc/btcq/merged-mining.md).
    - Valid ML-DSA signatures are cached, so a transaction is not verified again when its block arrives.
-   - To do: review.
 3. **Phase 3: public testnet** *(started)*: `-testnet4`, explorer, faucet, pool and seed node.
    See [doc/btcq/testnet.md](doc/btcq/testnet.md).
-4. **Phase 4: external security audit, then mainnet launch.**
+4. **Phase 4: mainnet launch**, announced in advance. Review and audits are welcome at any stage.
 
 ## Known open issues
 

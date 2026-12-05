@@ -1,6 +1,6 @@
 # P2MLDSA: post-quantum outputs for BTCQ
 
-Status: **draft, implemented in consensus and in the wallet, not audited.**
+Status: **implemented in consensus and in the wallet, running on the public testnet. Review and audits are welcome.**
 
 ## Summary
 

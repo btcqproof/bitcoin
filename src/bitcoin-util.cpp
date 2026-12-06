@@ -180,12 +180,29 @@ static int GetChainParams(const std::vector<std::string>& args, std::string& str
         pow.pushKV("limit", consensus.powLimit.ToString());
         if (!consensus.fPowNoRetargeting) {
             pow.pushKV("target_spacing", TicksSeconds(consensus.PowTargetSpacing()));
-            pow.pushKV("difficulty_retarget_interval", consensus.DifficultyAdjustmentInterval());
+            if (consensus.asert_half_life > 0) {
+                // BTCQ: ASERT sets the target of every block; there is no retarget interval.
+                pow.pushKV("retarget", "asert");
+                pow.pushKV("asert_half_life", consensus.asert_half_life);
+                if (consensus.asert_anchor_bits != 0) {
+                    pow.pushKV("asert_anchor_bits", strprintf("%08x", consensus.asert_anchor_bits));
+                }
+            } else {
+                pow.pushKV("difficulty_retarget_interval", consensus.DifficultyAdjustmentInterval());
+            }
             std::string mindiff_blocks = (consensus.fPowAllowMinDifficultyBlocks ?
                   (consensus.enforce_BIP94 ? "bip94" : "yes") : "no");
             pow.pushKV("mindiff_blocks", mindiff_blocks);
         }
         result.pushKV("pow", pow);
+    }
+
+    {
+        // BTCQ: merged mining (AuxPoW) and the post-quantum output rule.
+        UniValue auxpow{UniValue::VOBJ};
+        auxpow.pushKV("chain_id", strprintf("0x%04x", consensus.auxpow_chain_id));
+        result.pushKV("auxpow", auxpow);
+        result.pushKV("pq_only_outputs", consensus.pq_only_outputs);
     }
 
     {

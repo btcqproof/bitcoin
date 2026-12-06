@@ -6,6 +6,10 @@
   "pow": {
     "limit": "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
   },
+  "auxpow": {
+    "chain_id": "0x7333"
+  },
+  "pq_only_outputs": false,
   "net": {
     "default_port": 18444,
     "magic": "fabfb5da",

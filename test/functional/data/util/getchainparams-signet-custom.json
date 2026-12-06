@@ -9,9 +9,14 @@
   "pow": {
     "limit": "00000377ae000000000000000000000000000000000000000000000000000000",
     "target_spacing": 600,
-    "difficulty_retarget_interval": 2016,
+    "retarget": "asert",
+    "asert_half_life": 86400,
     "mindiff_blocks": "no"
   },
+  "auxpow": {
+    "chain_id": "0x7333"
+  },
+  "pq_only_outputs": true,
   "net": {
     "default_port": 38333,
     "magic": "a5df2dcb",

@@ -14,6 +14,8 @@
 #include <core_io.h>
 #include <crypto/common.h>
 #include <crypto/hex_base.h>
+#include <crypto/mldsa65.h>
+#include <crypto/sha256.h>
 #include <hash.h>
 #include <index/txindex.h>
 #include <kernel/chainparams.h>
@@ -500,6 +502,12 @@ static RPCMethod decodescript()
                      {RPCResult::Type::STR, "desc", "Inferred descriptor for the script"},
                      {RPCResult::Type::STR, "p2sh-segwit", "address of the P2SH script wrapping this witness redeem script"},
                  }},
+                {RPCResult::Type::OBJ, "p2qsh", /*optional=*/true,
+                 "BTCQ: the P2QSH (witness v3) output for this script, whose signature checks are ML-DSA-65 (not returned for witness programs, OP_RETURN or invalid scripts)",
+                 {
+                     {RPCResult::Type::STR_HEX, "hex", "The output script, hex-encoded: OP_3 <SHA256(script)>"},
+                     {RPCResult::Type::STR, "address", "The P2QSH address"},
+                 }},
             },
         },
         RPCExamples{
@@ -553,6 +561,36 @@ static RPCMethod decodescript()
         }
         return true;
     }()};
+
+    // BTCQ: any script that is not itself an output type can be a P2QSH script (see doc/btcq/p2qsh.md).
+    // Only scripts that can be satisfied in P2QSH get the field: ECDSA output scripts (P2PK, P2PKH,
+    // bare multisig) never can, and coins sent to such an address would be lost.
+    if (which_type == TxoutType::NONSTANDARD && script.size() > 0 && script.size() <= MAX_QSCRIPT_SIZE && !script.IsUnspendable() &&
+        [&] {
+            // As HasValidOps, with the P2QSH element size limit (ML-DSA keys are 1,952 bytes), and
+            // without opcodes that always fail in P2QSH. A key pushed right before a signature check
+            // must be an ML-DSA-65 key.
+            size_t last_push{0};
+            bool last_was_push{false};
+            for (CScript::const_iterator it{script.begin()}; it < script.end();) {
+                opcodetype op;
+                std::vector<unsigned char> item;
+                if (!script.GetOp(it, op, item) || (op > MAX_OPCODE && op != OP_CHECKSIGADD) || item.size() > MAX_QSCRIPT_ELEMENT_SIZE) return false;
+                if (op == OP_CHECKMULTISIG || op == OP_CHECKMULTISIGVERIFY || op == OP_VERIF || op == OP_VERNOTIF) return false;
+                if ((op == OP_CHECKSIG || op == OP_CHECKSIGVERIFY || op == OP_CHECKSIGADD) && last_was_push && last_push != mldsa65::PUBKEY_SIZE) return false;
+                last_was_push = op <= OP_PUSHDATA4;
+                last_push = item.size();
+            }
+            return true;
+        }()) {
+        uint256 program;
+        CSHA256().Write(script.data(), script.size()).Finalize(program.begin());
+        const WitnessUnknown dest{3, std::vector<unsigned char>(program.begin(), program.end())};
+        UniValue q(UniValue::VOBJ);
+        q.pushKV("hex", HexStr(GetScriptForDestination(dest)));
+        q.pushKV("address", EncodeDestination(dest));
+        r.pushKV("p2qsh", std::move(q));
+    }
 
     if (can_wrap) {
         r.pushKV("p2sh", EncodeDestination(ScriptHash(script)));

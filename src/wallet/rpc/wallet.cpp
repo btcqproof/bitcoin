@@ -1124,6 +1124,8 @@ RPCMethod sendall();
 RPCMethod walletprocesspsbt();
 RPCMethod walletcreatefundedpsbt();
 RPCMethod signrawtransactionwithwallet();
+RPCMethod getmldsapubkey();
+RPCMethod signp2qsh();
 
 // signmessage
 RPCMethod signmessage();
@@ -1146,6 +1148,8 @@ std::span<const CRPCCommand> GetWalletRPCCommands()
         {"wallet", &abortrescan},
         {"wallet", &addhdkey},
         {"wallet", &backupwallet},
+        {"wallet", &getmldsapubkey},
+        {"wallet", &signp2qsh},
         {"wallet", &bumpfee},
         {"wallet", &psbtbumpfee},
         {"wallet", &createwallet},

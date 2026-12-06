@@ -118,18 +118,12 @@ bool MutableTransactionSignatureCreator::CreateSchnorrSig(const SigningProvider&
     return true;
 }
 
-bool MutableTransactionSignatureCreator::CreateMLDSASig(const SigningProvider& provider, std::vector<unsigned char>& sig, std::vector<unsigned char>& pubkey, const uint256& program) const
+/** BTCQ: sign a 32-byte message hash with the ML-DSA-65 key of a P2MLDSA program (SHA256 of the public key). */
+static bool MLDSASignHash(const SigningProvider& provider, const uint256& program, const uint256& hash, int sighash_type,
+                          std::vector<unsigned char>& sig, std::vector<unsigned char>& pubkey)
 {
     MLDSASeed seed;
     if (!provider.GetMLDSASeed(program, seed) || seed.size() != mldsa65::SEED_SIZE) return false;
-
-    // The P2MLDSA sighash commits to all spent outputs, like BIP341.
-    if (!m_txdata || !m_txdata->m_bip341_taproot_ready || !m_txdata->m_spent_outputs_ready) return false;
-    ScriptExecutionData execdata;
-    execdata.m_annex_init = true;
-    execdata.m_annex_present = false;
-    uint256 hash;
-    if (!SignatureHashSchnorr(hash, execdata, m_txto, nIn, m_options.sighash_type, SigVersion::MLDSA, *m_txdata, MissingDataBehavior::FAIL)) return false;
 
     pubkey.resize(mldsa65::PUBKEY_SIZE);
     std::vector<uint8_t, secure_allocator<uint8_t>> seckey(mldsa65::SECKEY_SIZE);
@@ -149,8 +143,52 @@ bool MutableTransactionSignatureCreator::CreateMLDSASig(const SigningProvider& p
                        ctx, std::span<const uint8_t, mldsa65::SECKEY_SIZE>{seckey.data(), mldsa65::SECKEY_SIZE}, rnd)) {
         return false;
     }
-    if (m_options.sighash_type) sig.push_back(m_options.sighash_type);
+    if (sighash_type) sig.push_back(sighash_type);
     return true;
+}
+
+bool MutableTransactionSignatureCreator::CreateMLDSASig(const SigningProvider& provider, std::vector<unsigned char>& sig, std::vector<unsigned char>& pubkey, const uint256& program) const
+{
+    // The P2MLDSA sighash commits to all spent outputs, like BIP341.
+    if (!m_txdata || !m_txdata->m_bip341_taproot_ready || !m_txdata->m_spent_outputs_ready) return false;
+    ScriptExecutionData execdata;
+    execdata.m_annex_init = true;
+    execdata.m_annex_present = false;
+    uint256 hash;
+    if (!SignatureHashSchnorr(hash, execdata, m_txto, nIn, m_options.sighash_type, SigVersion::MLDSA, *m_txdata, MissingDataBehavior::FAIL)) return false;
+    return MLDSASignHash(provider, program, hash, m_options.sighash_type, sig, pubkey);
+}
+
+bool GetMLDSAPubKey(const SigningProvider& provider, const uint256& program, std::vector<unsigned char>& pubkey)
+{
+    MLDSASeed seed;
+    if (!provider.GetMLDSASeed(program, seed) || seed.size() != mldsa65::SEED_SIZE) return false;
+    pubkey.resize(mldsa65::PUBKEY_SIZE);
+    std::vector<uint8_t, secure_allocator<uint8_t>> seckey(mldsa65::SECKEY_SIZE);
+    mldsa65::KeyGen(std::span<const uint8_t, mldsa65::SEED_SIZE>{seed.data(), mldsa65::SEED_SIZE},
+                    std::span<uint8_t, mldsa65::PUBKEY_SIZE>{pubkey.data(), mldsa65::PUBKEY_SIZE},
+                    std::span<uint8_t, mldsa65::SECKEY_SIZE>{seckey.data(), mldsa65::SECKEY_SIZE});
+    uint256 pubkey_hash;
+    CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(pubkey_hash.begin());
+    return pubkey_hash == program;
+}
+
+bool SignP2QSHInput(const SigningProvider& provider, const CMutableTransaction& tx, unsigned int nIn,
+                    const PrecomputedTransactionData& txdata, const CScript& script, const uint256& key_program,
+                    int sighash_type, std::vector<unsigned char>& sig)
+{
+    if (nIn >= tx.vin.size() || !txdata.m_bip341_taproot_ready || !txdata.m_spent_outputs_ready) return false;
+    ScriptExecutionData execdata;
+    execdata.m_annex_init = true;
+    execdata.m_annex_present = false;
+    CSHA256().Write(script.data(), script.size()).Finalize(execdata.m_tapleaf_hash.begin());
+    execdata.m_tapleaf_hash_init = true;
+    execdata.m_codeseparator_pos = 0xFFFFFFFFUL;
+    execdata.m_codeseparator_pos_init = true;
+    uint256 hash;
+    if (!SignatureHashSchnorr(hash, execdata, tx, nIn, sighash_type, SigVersion::QSCRIPT, txdata, MissingDataBehavior::FAIL)) return false;
+    std::vector<unsigned char> pubkey;
+    return MLDSASignHash(provider, key_program, hash, sighash_type, sig, pubkey);
 }
 
 std::vector<uint8_t> MutableTransactionSignatureCreator::CreateMuSig2Nonce(const SigningProvider& provider, const CPubKey& aggregate_pubkey, const CPubKey& script_pubkey, const CPubKey& part_pubkey, const uint256* leaf_hash, const uint256* merkle_root, SigVersion sigversion, const SignatureData& sigdata) const
@@ -855,6 +893,10 @@ bool ProduceSignature(const SigningProvider& provider, const BaseSignatureCreato
             sigdata.scriptWitness.stack = std::move(result);
         }
         result.clear();
+    } else if (whichType == TxoutType::WITNESS_V3_QSCRIPTHASH && !P2SH) {
+        // BTCQ: P2QSH inputs are signed with signp2qsh; keep the witness it set (do not clear it
+        // when the rest of the transaction is signed).
+        sigdata.witness = true;
     } else if (solved && whichType == TxoutType::WITNESS_UNKNOWN) {
         sigdata.witness = true;
     }

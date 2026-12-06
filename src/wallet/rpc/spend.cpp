@@ -15,7 +15,11 @@
 #include <util/rbf.h>
 #include <util/translation.h>
 #include <util/vector.h>
+#include <crypto/sha256.h>
+#include <script/interpreter.h>
+#include <script/sign.h>
 #include <wallet/coincontrol.h>
+#include <wallet/scriptpubkeyman.h>
 #include <wallet/feebumper.h>
 #include <wallet/fees.h>
 #include <wallet/rpc/util.h>
@@ -956,6 +960,190 @@ static std::vector<RPCArg> OutputsDoc()
                 {"data", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "A key-value pair. The key must be \"data\", the value is hex-encoded data that becomes a part of an OP_RETURN output"},
             },
         },
+    };
+}
+
+// BTCQ: the ML-DSA-65 key behind one of the wallet's P2MLDSA addresses, for use in P2QSH scripts.
+static std::vector<unsigned char> GetWalletMLDSAPubKey(const CWallet& wallet, const std::string& address, uint256& program, std::unique_ptr<FlatSigningProvider>& provider_out)
+{
+    const CTxDestination dest{DecodeDestination(address)};
+    if (!IsValidDestination(dest)) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid address");
+    const CScript spk{GetScriptForDestination(dest)};
+    if (!spk.IsPayToMLDSA()) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Not a P2MLDSA address");
+    program = uint256{std::span{spk}.subspan(2, 32)};
+    for (ScriptPubKeyMan* spkm : wallet.GetScriptPubKeyMans(spk)) {
+        auto* desc{dynamic_cast<DescriptorScriptPubKeyMan*>(spkm)};
+        if (!desc) continue;
+        auto provider{desc->GetMLDSASigningProvider(spk)};
+        std::vector<unsigned char> pubkey;
+        if (provider && GetMLDSAPubKey(*provider, program, pubkey)) {
+            provider_out = std::move(provider);
+            return pubkey;
+        }
+    }
+    throw JSONRPCError(RPC_WALLET_ERROR, "The wallet does not hold the private key of this address");
+}
+
+RPCMethod getmldsapubkey()
+{
+    return RPCMethod{
+        "getmldsapubkey",
+        "BTCQ: return the ML-DSA-65 public key (1,952 bytes) of one of this wallet's P2MLDSA addresses,\n"
+        "to place in a P2QSH script (multisig, HTLC, see doc/btcq/p2qsh.md).\n"
+        "The key is derived from the address's private seed, so the wallet must hold it." +
+        HELP_REQUIRING_PASSPHRASE,
+        {
+            {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "A P2MLDSA address of this wallet"},
+        },
+        RPCResult{
+            RPCResult::Type::OBJ, "", "",
+            {
+                {RPCResult::Type::STR_HEX, "pubkey", "The ML-DSA-65 public key"},
+                {RPCResult::Type::STR_HEX, "pubkey_sha256", "Its SHA256, the address's witness program"},
+            }},
+        RPCExamples{
+            HelpExampleCli("getmldsapubkey", "\"tbtcq1z...\"")
+          + HelpExampleRpc("getmldsapubkey", "\"tbtcq1z...\"")
+        },
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
+{
+    const std::shared_ptr<const CWallet> pwallet = GetWalletForJSONRPCRequest(request);
+    if (!pwallet) return UniValue::VNULL;
+    LOCK(pwallet->cs_wallet);
+    EnsureWalletIsUnlocked(*pwallet);
+    uint256 program;
+    std::unique_ptr<FlatSigningProvider> provider;
+    const auto pubkey{GetWalletMLDSAPubKey(*pwallet, request.params[0].get_str(), program, provider)};
+    UniValue result(UniValue::VOBJ);
+    result.pushKV("pubkey", HexStr(pubkey));
+    result.pushKV("pubkey_sha256", HexStr(program));
+    return result;
+},
+    };
+}
+
+RPCMethod signp2qsh()
+{
+    return RPCMethod{
+        "signp2qsh",
+        "BTCQ: sign one P2QSH input (witness v3 script, see doc/btcq/p2qsh.md) with the ML-DSA-65 key of one of\n"
+        "this wallet's P2MLDSA addresses, whose public key (getmldsapubkey) is in the script.\n"
+        "Every input's previous output must be known (in the UTXO set or given in prevtxs), because the\n"
+        "signature commits to all of them. With \"witness\", the input's witness is set to those items\n"
+        "(\"sig\" stands for the new signature) followed by the script, and the input is verified." +
+        HELP_REQUIRING_PASSPHRASE,
+        {
+            {"hexstring", RPCArg::Type::STR, RPCArg::Optional::NO, "The transaction hex string"},
+            {"input", RPCArg::Type::NUM, RPCArg::Optional::NO, "The index of the P2QSH input to sign"},
+            {"script", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "The P2QSH script the input spends"},
+            {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "The wallet's P2MLDSA address whose key signs"},
+            {"prevtxs", RPCArg::Type::ARR, RPCArg::Optional::OMITTED, "Previous outputs that are not in the UTXO set",
+                {
+                    {"", RPCArg::Type::OBJ, RPCArg::Optional::OMITTED, "",
+                        {
+                            {"txid", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "The transaction id"},
+                            {"vout", RPCArg::Type::NUM, RPCArg::Optional::NO, "The output number"},
+                            {"scriptPubKey", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "The output script"},
+                            {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "The amount spent"},
+                        },
+                    },
+                },
+            },
+            {"witness", RPCArg::Type::ARR, RPCArg::Optional::OMITTED, "Witness stack items before the script, bottom first: hex strings, \"\" for an empty item, or \"sig\" for this signature",
+                {
+                    {"item", RPCArg::Type::STR, RPCArg::Optional::OMITTED, ""},
+                },
+            },
+            {"sighashtype", RPCArg::Type::STR, RPCArg::Default{"DEFAULT"}, "The signature hash type, as in signrawtransactionwithwallet"},
+        },
+        RPCResult{
+            RPCResult::Type::OBJ, "", "",
+            {
+                {RPCResult::Type::STR_HEX, "signature", "The ML-DSA-65 signature"},
+                {RPCResult::Type::STR_HEX, "hex", "The transaction, with the witness set if \"witness\" was given"},
+                {RPCResult::Type::BOOL, "complete", /*optional=*/true, "With \"witness\": whether the input now verifies"},
+                {RPCResult::Type::STR, "error", /*optional=*/true, "With \"witness\": why the input does not verify"},
+            }},
+        RPCExamples{
+            "HTLC claim: script OP_IF OP_SHA256 <H> OP_EQUALVERIFY <pkB> OP_CHECKSIG OP_ELSE ... OP_ENDIF\n"
+          + HelpExampleCli("signp2qsh", "\"txhex\" 0 \"scripthex\" \"tbtcq1z...\" null '[\"sig\",\"<preimage>\",\"01\"]'")
+        },
+        [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
+{
+    const std::shared_ptr<const CWallet> pwallet = GetWalletForJSONRPCRequest(request);
+    if (!pwallet) return UniValue::VNULL;
+
+    CMutableTransaction mtx;
+    if (!DecodeHexTx(mtx, request.params[0].get_str())) {
+        throw JSONRPCError(RPC_DESERIALIZATION_ERROR, "TX decode failed. Make sure the tx has at least one input.");
+    }
+    const int n_in{request.params[1].getInt<int>()};
+    if (n_in < 0 || static_cast<size_t>(n_in) >= mtx.vin.size()) throw JSONRPCError(RPC_INVALID_PARAMETER, "Input index out of range");
+    const std::vector<unsigned char> script_bytes{ParseHexV(request.params[2], "script")};
+    const CScript script(script_bytes.begin(), script_bytes.end());
+    // The signature commits to the position of the last executed OP_CODESEPARATOR, which this RPC does not track.
+    for (CScript::const_iterator it{script.begin()}; it < script.end();) {
+        opcodetype op;
+        if (!script.GetOp(it, op)) throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid script");
+        if (op == OP_CODESEPARATOR) throw JSONRPCError(RPC_INVALID_PARAMETER, "Scripts with OP_CODESEPARATOR are not supported");
+    }
+
+    LOCK(pwallet->cs_wallet);
+    EnsureWalletIsUnlocked(*pwallet);
+
+    std::map<COutPoint, Coin> coins;
+    for (const CTxIn& txin : mtx.vin) coins[txin.prevout];
+    pwallet->chain().findCoins(coins);
+    ParsePrevouts(request.params[4], nullptr, coins);
+    std::vector<CTxOut> spent_outputs;
+    for (const CTxIn& txin : mtx.vin) {
+        const Coin& coin{coins.at(txin.prevout)};
+        if (coin.IsSpent()) throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Previous output %s unknown: give it in prevtxs", txin.prevout.ToString()));
+        if (coin.out.nValue == MAX_MONEY) throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Amount of %s missing in prevtxs", txin.prevout.ToString()));
+        spent_outputs.push_back(coin.out);
+    }
+    const CTxOut& spent{spent_outputs[n_in]};
+    uint256 script_hash;
+    CSHA256().Write(script.data(), script.size()).Finalize(script_hash.begin());
+    if (!spent.scriptPubKey.IsPayToQScriptHash() || uint256{std::span{spent.scriptPubKey}.subspan(2, 32)} != script_hash) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "The input does not spend a P2QSH output of this script");
+    }
+
+    std::optional<int> sighash_type{ParseSighashString(request.params[6])};
+    if (!sighash_type) sighash_type = SIGHASH_DEFAULT;
+
+    uint256 program;
+    std::unique_ptr<FlatSigningProvider> provider;
+    GetWalletMLDSAPubKey(*pwallet, request.params[3].get_str(), program, provider);
+
+    PrecomputedTransactionData txdata;
+    txdata.Init(mtx, std::move(spent_outputs), /*force=*/true);
+    std::vector<unsigned char> sig;
+    if (!SignP2QSHInput(*provider, mtx, n_in, txdata, script, program, *sighash_type, sig)) {
+        throw JSONRPCError(RPC_WALLET_ERROR, "Signing failed");
+    }
+
+    UniValue result(UniValue::VOBJ);
+    result.pushKV("signature", HexStr(sig));
+    if (!request.params[5].isNull()) {
+        CScriptWitness witness;
+        for (const UniValue& item : request.params[5].get_array().getValues()) {
+            const std::string& s{item.get_str()};
+            witness.stack.push_back(s == "sig" ? sig : s.empty() ? std::vector<unsigned char>{} : ParseHexV(item, "witness item"));
+        }
+        witness.stack.push_back(script_bytes);
+        mtx.vin[n_in].scriptWitness = witness;
+        ScriptError serror{SCRIPT_ERR_OK};
+        const bool ok{VerifyScript(mtx.vin[n_in].scriptSig, txdata.m_spent_outputs[n_in].scriptPubKey, &mtx.vin[n_in].scriptWitness,
+                                   STANDARD_SCRIPT_VERIFY_FLAGS, MutableTransactionSignatureChecker(&mtx, n_in, txdata.m_spent_outputs[n_in].nValue, txdata, MissingDataBehavior::FAIL), &serror)};
+        result.pushKV("hex", EncodeHexTx(CTransaction(mtx)));
+        result.pushKV("complete", ok);
+        if (!ok) result.pushKV("error", ScriptErrorString(serror));
+    } else {
+        result.pushKV("hex", EncodeHexTx(CTransaction(mtx)));
+    }
+    return result;
+},
     };
 }
 

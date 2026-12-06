@@ -514,6 +514,58 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
             if (opcode == OP_CODESEPARATOR && sigversion == SigVersion::BASE && (flags & SCRIPT_VERIFY_CONST_SCRIPTCODE))
                 return set_error(serror, SCRIPT_ERR_OP_CODESEPARATOR);
 
+            // BTCQ: in P2QSH scripts, stack elements may be up to 4,000 bytes (for ML-DSA keys and
+            // signatures). So that hashing or copying them cannot cost much more than in tapscript,
+            // every executed opcode that hashes or copies an element longer than 520 bytes takes
+            // half of the excess from the signature budget (see doc/btcq/p2qsh.md).
+            if (fExec && sigversion == SigVersion::QSCRIPT && opcode > OP_16) {
+                int64_t cost{0};
+                const auto charge{[&](const std::vector<valtype>& st, int depth) {
+                    if (depth > 0 && st.size() >= (size_t)depth && st[st.size() - depth].size() > MAX_SCRIPT_ELEMENT_SIZE) {
+                        cost += (st[st.size() - depth].size() - MAX_SCRIPT_ELEMENT_SIZE) / 2;
+                    }
+                }};
+                switch (opcode) {
+                case OP_RIPEMD160: case OP_SHA1: case OP_SHA256: case OP_HASH160: case OP_HASH256:
+                case OP_DUP: case OP_IFDUP: case OP_TUCK: case OP_TOALTSTACK:
+                    charge(stack, 1);
+                    break;
+                case OP_FROMALTSTACK:
+                    charge(altstack, 1);
+                    break;
+                case OP_OVER:
+                    charge(stack, 2);
+                    break;
+                case OP_2DUP:
+                    charge(stack, 1); charge(stack, 2);
+                    break;
+                case OP_3DUP:
+                    charge(stack, 1); charge(stack, 2); charge(stack, 3);
+                    break;
+                case OP_2OVER:
+                    charge(stack, 3); charge(stack, 4);
+                    break;
+                case OP_2ROT:
+                    charge(stack, 5); charge(stack, 6);
+                    break;
+                case OP_PICK: case OP_ROLL:
+                    if (stack.size() >= 2) {
+                        const int n{CScriptNum(stacktop(-1), fRequireMinimal).getint()};
+                        if (n >= 0 && n < (int)stack.size() - 1) charge(stack, n + 2);
+                    }
+                    break;
+                default:
+                    break;
+                }
+                if (cost > 0) {
+                    assert(execdata.m_validation_weight_left_init);
+                    execdata.m_validation_weight_left -= cost;
+                    if (execdata.m_validation_weight_left < 0) {
+                        return set_error(serror, SCRIPT_ERR_QSCRIPT_VALIDATION_WEIGHT);
+                    }
+                }
+            }
+
             if (fExec && 0 <= opcode && opcode <= OP_PUSHDATA4) {
                 if (fRequireMinimal && !CheckMinimalPush(vchPushValue, opcode)) {
                     return set_error(serror, SCRIPT_ERR_MINIMALDATA);
@@ -1807,7 +1859,7 @@ bool GenericTransactionSignatureChecker<T>::CheckMLDSASignature(std::span<const 
     // The caller (VerifyWitnessProgram or EvalChecksigQScript) has checked the public key size.
     assert(pubkey.size() == mldsa65::PUBKEY_SIZE);
     assert(sigversion == SigVersion::MLDSA || sigversion == SigVersion::QSCRIPT);
-    // A signature is 2420 bytes, optionally followed by one sighash type byte (as in BIP341).
+    // A signature is 3,309 bytes (ML-DSA-65), optionally followed by one sighash type byte (as in BIP341).
     if (sig.size() != mldsa65::SIGNATURE_SIZE && sig.size() != mldsa65::SIGNATURE_SIZE + 1) {
         return set_error(serror, SCRIPT_ERR_MLDSA_SIG_SIZE);
     }

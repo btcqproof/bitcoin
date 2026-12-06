@@ -385,6 +385,9 @@ public:
 
     // Fetch the SigningProvider for the given pubkey and always include private keys. This should only be called by signing code.
     std::unique_ptr<FlatSigningProvider> GetSigningProvider(const CPubKey& pubkey) const;
+    // BTCQ: the SigningProvider, private seeds included, for one of this wallet's P2MLDSA output scripts.
+    // This should only be called by signing code (P2QSH signing, see doc/btcq/p2qsh.md).
+    std::unique_ptr<FlatSigningProvider> GetMLDSASigningProvider(const CScript& script) const { return GetSigningProvider(script, /*include_private=*/true); }
 
     bool SignTransaction(CMutableTransaction& tx, const std::map<COutPoint, Coin>& coins, int sighash, std::map<int, bilingual_str>& input_errors) const override;
     SigningResult SignMessage(const std::string& message, const PKHash& pkhash, std::string& str_sig) const override;

@@ -271,6 +271,8 @@ class DecodeScriptTest(BitcoinTestFramework):
 
         for script, result in dd_tests:
             rpc_result = self.nodes[0].decodescript(script)
+            # BTCQ: the p2qsh field is tested in wallet_p2qsh.py.
+            rpc_result.pop("p2qsh", None)
             assert_equal(result, rpc_result)
 
     def decodescript_miniscript(self):

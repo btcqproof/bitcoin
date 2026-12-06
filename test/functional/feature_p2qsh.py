@@ -37,6 +37,7 @@ from test_framework.script import (
     OP_CHECKSIGADD,
     OP_CHECKSIGVERIFY,
     OP_DROP,
+    OP_DUP,
     OP_ELSE,
     OP_ENDIF,
     OP_EQUALVERIFY,
@@ -93,6 +94,10 @@ class P2QSHTest(BitcoinTestFramework):
                              OP_ELSE, self.locktime, OP_CHECKLOCKTIMEVERIFY, OP_DROP, self.pk_a, OP_CHECKSIG, OP_ENDIF])
         self.dup_checks = CScript([OP_2DUP, OP_CHECKSIGVERIFY, OP_2DUP, OP_CHECKSIGVERIFY, OP_CHECKSIG])
         self.old_multisig = CScript([OP_2, self.pk_a, self.pk_b, OP_2, OP_CHECKMULTISIG])
+        # Key in the witness, checked by hash: hashes and copies a 1,952-byte element, within budget.
+        self.key_by_hash = CScript([OP_DUP, OP_SHA256, hashlib.sha256(self.pk_a).digest(), OP_EQUALVERIFY, OP_CHECKSIG])
+        # Hashes a 4,000-byte witness item over and over: must run out of budget.
+        self.hash_loop = CScript([OP_DUP, OP_SHA256, OP_DROP] * 3000 + [OP_DROP, OP_2])
         address = program_to_witness(3, hashlib.sha256(self.multisig).digest())
         assert address.startswith("bcrt1r")
         info = node.validateaddress(address)
@@ -101,7 +106,7 @@ class P2QSHTest(BitcoinTestFramework):
         assert_equal(node.decodescript(p2qsh(self.multisig).hex())["type"], "witness_v3_qscripthash")
 
         self.log.info("A post-quantum-only chain accepts P2QSH outputs")
-        scripts = [self.multisig, self.multisig, self.htlc, self.htlc, self.dup_checks, self.old_multisig]
+        scripts = [self.multisig, self.multisig, self.htlc, self.htlc, self.dup_checks, self.old_multisig, self.key_by_hash, self.hash_loop]
         fund = CTransaction()
         fund.vin = [CTxIn(coin[0])]
         each = (coin[1].nValue - FEE) // len(scripts)
@@ -152,6 +157,19 @@ class P2QSHTest(BitcoinTestFramework):
         tx = self.spend(utxos[5])
         self.set_witness(tx, utxos[5], self.old_multisig, lambda sh: [b"", self.sig(self.sk_a, sh), self.sig(self.sk_b, sh)])
         self.check_rejected(tx, "OP_CHECKMULTISIG(VERIFY) is not available in P2QSH scripts")
+
+        self.log.info("A key in the witness, checked by its hash, fits in the budget")
+        tx = self.spend(utxos[6])
+        self.set_witness(tx, utxos[6], self.key_by_hash, lambda sh: [self.sig(self.sk_a, sh), self.pk_a])
+        self.accept(tx)
+
+        self.log.info("Hashing or copying large elements is paid from the budget too")
+        tx = self.spend(utxos[7])
+        self.set_witness(tx, utxos[7], self.hash_loop, lambda sh: [b"\x01" * 4000])
+        self.check_rejected(tx, "Too many ML-DSA signature checks (or hashes and copies of large elements)")
+        # The same script with a 520-byte item costs nothing extra (as in tapscript).
+        self.set_witness(tx, utxos[7], self.hash_loop, lambda sh: [b"\x01" * 520])
+        self.accept(tx)
 
     def spend(self, utxo, locktime=0):
         tx = CTransaction()

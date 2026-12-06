@@ -135,4 +135,16 @@ bool IsSegWitOutput(const SigningProvider& provider, const CScript& script);
 /** Sign the CMutableTransaction */
 bool SignTransaction(CMutableTransaction& mtx, const SigningProvider* provider, const std::map<COutPoint, Coin>& coins, const SignOptions& options, std::map<int, bilingual_str>& input_errors);
 
+/** BTCQ: the ML-DSA-65 public key of a P2MLDSA program (SHA256 of the key), if the provider holds its seed. */
+bool GetMLDSAPubKey(const SigningProvider& provider, const uint256& program, std::vector<unsigned char>& pubkey);
+
+/**
+ * BTCQ: sign input nIn of tx, a P2QSH spend of `script`, with the ML-DSA-65 key of the P2MLDSA
+ * program `key_program` (see doc/btcq/p2qsh.md). txdata must be initialized with the spent outputs.
+ * The signature commits to no OP_CODESEPARATOR; a non-default sighash type is appended to it.
+ */
+bool SignP2QSHInput(const SigningProvider& provider, const CMutableTransaction& tx, unsigned int nIn,
+                    const PrecomputedTransactionData& txdata, const CScript& script, const uint256& key_program,
+                    int sighash_type, std::vector<unsigned char>& sig);
+
 #endif // BITCOIN_SCRIPT_SIGN_H

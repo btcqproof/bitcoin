@@ -6,6 +6,7 @@
 #define BITCOIN_QT_MININGWIDGET_H
 
 #include <QFrame>
+#include <QPointer>
 #include <QString>
 
 class WalletModel;
@@ -33,8 +34,11 @@ private:
     void toggle();
     void refresh();
     QString mineAddress();
+    //! True while the wallet model and the node can still be called; stops the timer otherwise.
+    bool usable();
 
-    WalletModel* m_wallet_model{nullptr};
+    //! Cleared by Qt when the model is destroyed (wallet closed or the app quitting).
+    QPointer<WalletModel> m_wallet_model;
     QPushButton* m_button;
     QSpinBox* m_threads;
     QLabel* m_state;

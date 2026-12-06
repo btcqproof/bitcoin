@@ -11,6 +11,7 @@
 #include <qt/walletmodel.h>
 #include <univalue.h>
 
+#include <QCoreApplication>
 #include <QFont>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -103,17 +104,29 @@ MiningWidget::MiningWidget(QWidget* parent) : QFrame(parent)
     connect(m_button, &QPushButton::clicked, this, &MiningWidget::toggle);
     m_timer = new QTimer(this);
     connect(m_timer, &QTimer::timeout, this, &MiningWidget::refresh);
+    // Stop polling the node before it shuts down.
+    connect(qApp, &QCoreApplication::aboutToQuit, m_timer, &QTimer::stop);
 }
 
 void MiningWidget::setWalletModel(WalletModel* model)
 {
+    if (m_wallet_model) disconnect(m_wallet_model, nullptr, this, nullptr);
     m_wallet_model = model;
     if (model) {
+        // The wallet is being closed: stop calling it.
+        connect(model, &WalletModel::unload, this, [this] { m_timer->stop(); m_wallet_model = nullptr; });
         refresh();
         m_timer->start(2000);
     } else {
         m_timer->stop();
     }
+}
+
+bool MiningWidget::usable()
+{
+    if (m_wallet_model && !m_wallet_model->node().shutdownRequested()) return true;
+    m_timer->stop();
+    return false;
 }
 
 QString MiningWidget::mineAddress()
@@ -129,7 +142,7 @@ QString MiningWidget::mineAddress()
 
 void MiningWidget::toggle()
 {
-    if (!m_wallet_model) return;
+    if (!usable()) return;
     m_error->hide();
     UniValue params(UniValue::VARR);
     if (m_button->isChecked()) {
@@ -158,7 +171,7 @@ void MiningWidget::toggle()
 
 void MiningWidget::refresh()
 {
-    if (!m_wallet_model) return;
+    if (!usable()) return;
     UniValue st;
     try {
         st = m_wallet_model->node().executeRpc("getgenerate", UniValue(UniValue::VARR), "");

@@ -9,6 +9,7 @@ namespace kernel {
 enum class Warning {
     UNKNOWN_NEW_RULES_ACTIVATED,
     LARGE_WORK_INVALID_CHAIN,
+    DEEP_REORG, //!< BTCQ: a deep reorganization happened after sync
 };
 } // namespace kernel
 #endif // BITCOIN_KERNEL_WARNING_H

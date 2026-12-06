@@ -3253,6 +3253,17 @@ bool Chainstate::ActivateBestChainStep(BlockValidationState& state, CBlockIndex&
         }
         fBlocksDisconnected = true;
     }
+    // BTCQ: make a deep reorganization visible to the operator. With no -maxreorgdepth limit the
+    // node follows the most-work chain, so a healed network split or a deep rewrite shows up here.
+    if (pindexOldTip && pindexFork && !m_chainman.IsInitialBlockDownload() &&
+        pindexOldTip->nHeight - pindexFork->nHeight >= DEEP_REORG_WARNING_DEPTH) {
+        const int depth{pindexOldTip->nHeight - pindexFork->nHeight};
+        LogWarning("Deep reorganization: %d blocks were replaced (fork at height %d, old tip %s, new best block %s). This can mean the network was split, or that someone is rewriting recent blocks.\n",
+                   depth, pindexFork->nHeight, pindexOldTip->GetBlockHash().ToString(), index_most_work.GetBlockHash().ToString());
+        m_chainman.GetNotifications().warningSet(
+            kernel::Warning::DEEP_REORG,
+            strprintf(_("Warning: A reorganization replaced %d blocks (fork at height %d). The network may have been split, or someone may be rewriting recent blocks. Wait for more confirmations before relying on recent payments. This message clears when the node restarts."), depth, pindexFork->nHeight));
+    }
 
     // Build list of new blocks to connect (in descending height order).
     std::vector<CBlockIndex*> vpindexToConnect;

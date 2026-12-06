@@ -75,8 +75,13 @@ class SignalInterrupt;
 /** Block files containing a block-height within MIN_BLOCKS_TO_KEEP of ActiveChain().Tip() will not be pruned. */
 inline constexpr unsigned int MIN_BLOCKS_TO_KEEP = 288;
 inline constexpr signed int DEFAULT_CHECKBLOCKS = 6;
-/** BTCQ: default -maxreorgdepth outside regtest. 100 blocks is about 17 hours. */
-inline constexpr int DEFAULT_MAX_REORG_DEPTH{100};
+/** BTCQ: default -maxreorgdepth. 0 (no limit), as in Bitcoin: a limit can turn a long network
+ *  split into a permanent one, because each side marks the other's branch invalid. Operators who
+ *  want the limit turn it on with -maxreorgdepth=<n>. */
+inline constexpr int DEFAULT_MAX_REORG_DEPTH{0};
+/** BTCQ: once synced, a reorganization this deep or deeper raises a warning in the log, in
+ *  getblockchaininfo and in the GUI, so operators notice a network split or an attack quickly. */
+inline constexpr int DEEP_REORG_WARNING_DEPTH{10};
 inline constexpr int DEFAULT_CHECKLEVEL{3};
 // Require that user allocate at least 6 GiB for block & undo files (blk???.dat and rev???.dat)
 // BTCQ blocks can be up to 16 MB (MAX_BLOCK_WEIGHT 16M, mostly ML-DSA witness data).
@@ -1028,7 +1033,7 @@ public:
     //! BTCQ: maximum reorganization depth after initial sync, 0 for no limit.
     int MaxReorgDepth() const
     {
-        return m_options.max_reorg_depth.value_or(GetParams().GetChainType() == ChainType::REGTEST ? 0 : DEFAULT_MAX_REORG_DEPTH);
+        return m_options.max_reorg_depth.value_or(DEFAULT_MAX_REORG_DEPTH);
     }
     const uint256& AssumedValidBlock() const { return *Assert(m_options.assumed_valid_block); }
     kernel::Notifications& GetNotifications() const { return m_options.notifications; };

@@ -59,7 +59,8 @@ enum class SynchronizationState : btck_SynchronizationState {
 
 enum class Warning : btck_Warning {
     UNKNOWN_NEW_RULES_ACTIVATED = btck_Warning_UNKNOWN_NEW_RULES_ACTIVATED,
-    LARGE_WORK_INVALID_CHAIN = btck_Warning_LARGE_WORK_INVALID_CHAIN
+    LARGE_WORK_INVALID_CHAIN = btck_Warning_LARGE_WORK_INVALID_CHAIN,
+    DEEP_REORG = btck_Warning_DEEP_REORG
 };
 
 enum class ValidationMode : btck_ValidationMode {

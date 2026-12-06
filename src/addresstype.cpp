@@ -96,6 +96,11 @@ bool ExtractDestination(const CScript& scriptPubKey, CTxDestination& addressRet)
         addressRet = WitnessUnknown{2, vSolutions[0]};
         return true;
     }
+    case TxoutType::WITNESS_V3_QSCRIPTHASH: {
+        // BTCQ: encoded as a bech32m witness v3 address (btcq1r...).
+        addressRet = WitnessUnknown{3, vSolutions[0]};
+        return true;
+    }
     case TxoutType::WITNESS_UNKNOWN: {
         addressRet = WitnessUnknown{vSolutions[0][0], vSolutions[1]};
         return true;

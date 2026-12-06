@@ -551,14 +551,17 @@ public:
 
     /** BTCQ: OP_2 <32-byte SHA256 of an ML-DSA-65 public key> (P2MLDSA). */
     bool IsPayToMLDSA() const;
+    /** BTCQ: OP_3 <32-byte SHA256 of a script> (P2QSH, post-quantum script hash). */
+    bool IsPayToQScriptHash() const;
 
     /**
-     * BTCQ: true for the only outputs a post-quantum-only chain accepts: P2MLDSA,
+     * BTCQ: true for the only outputs a post-quantum-only chain accepts: P2MLDSA, P2QSH (scripts whose
+     * signature checks are ML-DSA only),
      * or a provably unspendable OP_RETURN output. See Consensus::Params::pq_only_outputs.
      */
     bool IsPostQuantumOutput() const
     {
-        return IsPayToMLDSA() || (size() > 0 && *begin() == OP_RETURN);
+        return IsPayToMLDSA() || IsPayToQScriptHash() || (size() > 0 && *begin() == OP_RETURN);
     }
 
     /** Called by IsStandardTx and P2SH/BIP62 VerifyScript (which makes it consensus-critical). */

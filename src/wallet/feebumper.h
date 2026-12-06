@@ -93,6 +93,7 @@ public:
         case SigVersion::TAPROOT:
         case SigVersion::TAPSCRIPT:
         case SigVersion::MLDSA:
+        case SigVersion::QSCRIPT:
             assert(false);
         }
     }

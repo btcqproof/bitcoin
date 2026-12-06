@@ -210,6 +210,7 @@ enum class SigVersion
     TAPROOT = 2,     //!< Witness v1 with 32-byte program, not BIP16 P2SH-wrapped, key path spending; see BIP 341
     TAPSCRIPT = 3,   //!< Witness v1 with 32-byte program, not BIP16 P2SH-wrapped, script path spending, leaf version 0xc0; see BIP 342
     MLDSA = 4,       //!< BTCQ: witness v2 with 32-byte program (SHA256 of an ML-DSA-65 public key), not BIP16 P2SH-wrapped
+    QSCRIPT = 5,     //!< BTCQ: witness v3 with 32-byte program (SHA256 of a script), not BIP16 P2SH-wrapped (P2QSH)
 };
 
 struct ScriptExecutionData
@@ -259,6 +260,15 @@ extern const HashWriter HASHER_MLDSASIGHASH; //!< Hasher with tag "BTCQ/MLDSASig
 static constexpr size_t WITNESS_V2_MLDSA_SIZE = 32;
 /** ML-DSA context string (FIPS 204) for P2MLDSA signatures. Binds every signature to this use. */
 static constexpr std::string_view MLDSA_SIGNATURE_CONTEXT{"BTCQ/P2MLDSA/v0"};
+/** Size of a witness v3 (P2QSH) program: SHA256 of the script. */
+static constexpr size_t WITNESS_V3_QSCRIPTHASH_SIZE = 32;
+/** P2QSH: largest stack element (pushes and witness items). Fits an ML-DSA-65 signature and public key. */
+static constexpr unsigned int MAX_QSCRIPT_ELEMENT_SIZE = 4000;
+/** P2QSH: largest script. Fits a 15-key multisig with the keys in the script. */
+static constexpr unsigned int MAX_QSCRIPT_SIZE = 40000;
+/** P2QSH: validation weight used by each non-empty ML-DSA signature check. It is larger than a
+ *  signature (3,309 bytes), so every check must be paid for by witness bytes of its own. */
+static constexpr int64_t VALIDATION_WEIGHT_PER_MLDSA_SIGOP{3500};
 extern const HashWriter HASHER_TAPLEAF;    //!< Hasher with tag "TapLeaf" pre-fed to it.
 extern const HashWriter HASHER_TAPBRANCH;  //!< Hasher with tag "TapBranch" pre-fed to it.
 
@@ -297,7 +307,7 @@ public:
         return false;
     }
 
-    virtual bool CheckMLDSASignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const
+    virtual bool CheckMLDSASignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const
     {
         return false;
     }
@@ -348,7 +358,7 @@ public:
     GenericTransactionSignatureChecker(const T* txToIn, unsigned int nInIn, const CAmount& amountIn, const PrecomputedTransactionData& txdataIn, MissingDataBehavior mdb) : txTo(txToIn), m_mdb(mdb), nIn(nInIn), amount(amountIn), txdata(&txdataIn) {}
     bool CheckECDSASignature(const std::vector<unsigned char>& scriptSig, const std::vector<unsigned char>& vchPubKey, const CScript& scriptCode, SigVersion sigversion) const override;
     bool CheckSchnorrSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override;
-    bool CheckMLDSASignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override;
+    bool CheckMLDSASignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override;
     bool CheckLockTime(const CScriptNum& nLockTime) const override;
     bool CheckSequence(const CScriptNum& nSequence) const override;
 };
@@ -374,9 +384,9 @@ public:
         return m_checker.CheckSchnorrSignature(sig, pubkey, sigversion, execdata, serror);
     }
 
-    bool CheckMLDSASignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override
+    bool CheckMLDSASignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override
     {
-        return m_checker.CheckMLDSASignature(sig, pubkey, execdata, serror);
+        return m_checker.CheckMLDSASignature(sig, pubkey, sigversion, execdata, serror);
     }
 
     bool CheckLockTime(const CScriptNum& nLockTime) const override

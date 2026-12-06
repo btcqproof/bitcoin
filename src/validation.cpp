@@ -800,7 +800,7 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
     if (m_active_chainstate.m_chainman.GetConsensus().pq_only_outputs) {
         for (const CTxOut& txout : tx.vout) {
             if (!txout.scriptPubKey.IsPostQuantumOutput()) {
-                return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-non-pq-output", "output is not P2MLDSA or OP_RETURN");
+                return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-non-pq-output", "output is not P2MLDSA, P2QSH or OP_RETURN");
             }
         }
     }
@@ -4190,13 +4190,13 @@ static bool ContextualCheckBlock(const CBlock& block, BlockValidationState& stat
         }
     }
 
-    // BTCQ: on a post-quantum-only chain, every output must be P2MLDSA or OP_RETURN.
+    // BTCQ: on a post-quantum-only chain, every output must be P2MLDSA, P2QSH or OP_RETURN.
     if (chainman.GetConsensus().pq_only_outputs) {
         for (const auto& tx : block.vtx) {
             for (const CTxOut& txout : tx->vout) {
                 if (!txout.scriptPubKey.IsPostQuantumOutput()) {
                     return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-non-pq-output",
-                                         strprintf("output of transaction %s is not P2MLDSA or OP_RETURN", tx->GetHash().ToString()));
+                                         strprintf("output of transaction %s is not P2MLDSA, P2QSH or OP_RETURN", tx->GetHash().ToString()));
                 }
             }
         }

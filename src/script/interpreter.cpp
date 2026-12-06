@@ -400,6 +400,28 @@ static bool EvalChecksigTapscript(const valtype& sig, const valtype& pubkey, Scr
  * A return value of false means the script fails entirely. When true is returned, the
  * success variable indicates whether the signature check itself succeeded.
  */
+/** BTCQ: OP_CHECKSIG, OP_CHECKSIGVERIFY and OP_CHECKSIGADD in P2QSH scripts check ML-DSA-65 signatures.
+ *  As in BIP342: an empty signature is a failed check (success = false) that does not fail the script;
+ *  a non-empty signature must be valid, or the script fails. Public keys must be 1,952 bytes. */
+static bool EvalChecksigQScript(const valtype& sig, const valtype& pubkey, ScriptExecutionData& execdata, const BaseSignatureChecker& checker, ScriptError* serror, bool& success)
+{
+    success = !sig.empty();
+    if (success) {
+        assert(execdata.m_validation_weight_left_init);
+        execdata.m_validation_weight_left -= VALIDATION_WEIGHT_PER_MLDSA_SIGOP;
+        if (execdata.m_validation_weight_left < 0) {
+            return set_error(serror, SCRIPT_ERR_QSCRIPT_VALIDATION_WEIGHT);
+        }
+    }
+    if (pubkey.size() != mldsa65::PUBKEY_SIZE) {
+        return set_error(serror, SCRIPT_ERR_MLDSA_PUBKEY_SIZE);
+    }
+    if (success && !checker.CheckMLDSASignature(sig, pubkey, SigVersion::QSCRIPT, execdata, serror)) {
+        return false; // serror is set
+    }
+    return true;
+}
+
 static bool EvalChecksig(const valtype& sig, const valtype& pubkey, CScript::const_iterator pbegincodehash, CScript::const_iterator pend, ScriptExecutionData& execdata, script_verify_flags flags, const BaseSignatureChecker& checker, SigVersion sigversion, ScriptError* serror, bool& success)
 {
     switch (sigversion) {
@@ -408,6 +430,8 @@ static bool EvalChecksig(const valtype& sig, const valtype& pubkey, CScript::con
         return EvalChecksigPreTapscript(sig, pubkey, pbegincodehash, pend, flags, checker, sigversion, serror, success);
     case SigVersion::TAPSCRIPT:
         return EvalChecksigTapscript(sig, pubkey, execdata, flags, checker, sigversion, serror, success);
+    case SigVersion::QSCRIPT:
+        return EvalChecksigQScript(sig, pubkey, execdata, checker, serror, success);
     case SigVersion::TAPROOT:
         // Key path spending in Taproot has no script, so this is unreachable.
     case SigVersion::MLDSA:
@@ -428,7 +452,9 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
     static const valtype vchTrue(1, 1);
 
     // sigversion cannot be TAPROOT here, as it admits no script execution.
-    assert(sigversion == SigVersion::BASE || sigversion == SigVersion::WITNESS_V0 || sigversion == SigVersion::TAPSCRIPT);
+    assert(sigversion == SigVersion::BASE || sigversion == SigVersion::WITNESS_V0 || sigversion == SigVersion::TAPSCRIPT || sigversion == SigVersion::QSCRIPT);
+    // BTCQ: P2QSH scripts allow pushes up to MAX_QSCRIPT_ELEMENT_SIZE (ML-DSA keys and signatures).
+    const unsigned int max_element_size{sigversion == SigVersion::QSCRIPT ? MAX_QSCRIPT_ELEMENT_SIZE : MAX_SCRIPT_ELEMENT_SIZE};
 
     CScript::const_iterator pc = script.begin();
     CScript::const_iterator pend = script.end();
@@ -457,7 +483,7 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
             //
             if (!script.GetOp(pc, opcode, vchPushValue))
                 return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
-            if (vchPushValue.size() > MAX_SCRIPT_ELEMENT_SIZE)
+            if (vchPushValue.size() > max_element_size)
                 return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
 
             if (sigversion == SigVersion::BASE || sigversion == SigVersion::WITNESS_V0) {
@@ -623,8 +649,8 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                         if (stack.size() < 1)
                             return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
                         valtype& vch = stacktop(-1);
-                        // Tapscript requires minimal IF/NOTIF inputs as a consensus rule.
-                        if (sigversion == SigVersion::TAPSCRIPT) {
+                        // Tapscript (and BTCQ P2QSH) requires minimal IF/NOTIF inputs as a consensus rule.
+                        if (sigversion == SigVersion::TAPSCRIPT || sigversion == SigVersion::QSCRIPT) {
                             // The input argument to the OP_IF and OP_NOTIF opcodes must be either
                             // exactly 0 (the empty vector) or exactly 1 (the one-byte vector with value 1).
                             if (vch.size() > 1 || (vch.size() == 1 && vch[0] != 1)) {
@@ -1119,6 +1145,7 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                 case OP_CHECKMULTISIGVERIFY:
                 {
                     if (sigversion == SigVersion::TAPSCRIPT) return set_error(serror, SCRIPT_ERR_TAPSCRIPT_CHECKMULTISIG);
+                    if (sigversion == SigVersion::QSCRIPT) return set_error(serror, SCRIPT_ERR_QSCRIPT_CHECKMULTISIG);
 
                     // ([sig ...] num_of_signatures [pubkey ...] num_of_pubkeys -- bool)
 
@@ -1429,8 +1456,9 @@ void PrecomputedTransactionData::Init(const T& txTo, std::vector<CTxOut>&& spent
     for (size_t inpos = 0; inpos < txTo.vin.size() && !(uses_bip143_segwit && uses_bip341_taproot); ++inpos) {
         if (!txTo.vin[inpos].scriptWitness.IsNull()) {
             if (m_spent_outputs_ready && m_spent_outputs[inpos].scriptPubKey.size() == 2 + WITNESS_V1_TAPROOT_SIZE &&
-                (m_spent_outputs[inpos].scriptPubKey[0] == OP_1 || m_spent_outputs[inpos].scriptPubKey[0] == OP_2)) {
-                // BTCQ: witness v2 (P2MLDSA) spends use the BIP341-style signature hash as well.
+                (m_spent_outputs[inpos].scriptPubKey[0] == OP_1 || m_spent_outputs[inpos].scriptPubKey[0] == OP_2 ||
+                 m_spent_outputs[inpos].scriptPubKey[0] == OP_3)) {
+                // BTCQ: witness v2 (P2MLDSA) and v3 (P2QSH) spends use the BIP341-style signature hash as well.
                 // Treat every witness-bearing spend with 34-byte scriptPubKey that starts with OP_1 as a Taproot
                 // spend. This only works if spent_outputs was provided as well, but if it wasn't, actual validation
                 // will fail anyway. Note that this branch may trigger for scriptPubKeys that aren't actually segwit
@@ -1515,6 +1543,12 @@ bool SignatureHashSchnorr(uint256& hash_out, ScriptExecutionData& execdata, cons
         // BTCQ: same message as a BIP341 key path spend, under its own tagged hash.
         ext_flag = 0;
         break;
+    case SigVersion::QSCRIPT:
+        // BTCQ: as a BIP342 script path spend (script hash, key version 0, last OP_CODESEPARATOR),
+        // under the ML-DSA tagged hash. ext_flag 1 keeps it apart from P2MLDSA key spends.
+        ext_flag = 1;
+        key_version = 0;
+        break;
     default:
         assert(false);
     }
@@ -1523,7 +1557,7 @@ bool SignatureHashSchnorr(uint256& hash_out, ScriptExecutionData& execdata, cons
         return HandleMissingData(mdb);
     }
 
-    HashWriter ss{sigversion == SigVersion::MLDSA ? HASHER_MLDSASIGHASH : HASHER_TAPSIGHASH};
+    HashWriter ss{(sigversion == SigVersion::MLDSA || sigversion == SigVersion::QSCRIPT) ? HASHER_MLDSASIGHASH : HASHER_TAPSIGHASH};
 
     // Epoch
     static constexpr uint8_t EPOCH = 0;
@@ -1575,8 +1609,8 @@ bool SignatureHashSchnorr(uint256& hash_out, ScriptExecutionData& execdata, cons
         ss << execdata.m_output_hash.value();
     }
 
-    // Additional data for BIP 342 signatures
-    if (sigversion == SigVersion::TAPSCRIPT) {
+    // Additional data for BIP 342 signatures (and BTCQ P2QSH, where m_tapleaf_hash is the script's SHA256)
+    if (sigversion == SigVersion::TAPSCRIPT || sigversion == SigVersion::QSCRIPT) {
         assert(execdata.m_tapleaf_hash_init);
         ss << execdata.m_tapleaf_hash;
         ss << key_version;
@@ -1768,10 +1802,11 @@ bool GenericTransactionSignatureChecker<T>::VerifyMLDSASignature(std::span<const
 }
 
 template <class T>
-bool GenericTransactionSignatureChecker<T>::CheckMLDSASignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, ScriptExecutionData& execdata, ScriptError* serror) const
+bool GenericTransactionSignatureChecker<T>::CheckMLDSASignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror) const
 {
-    // The caller (VerifyWitnessProgram) has checked the public key size and its hash.
+    // The caller (VerifyWitnessProgram or EvalChecksigQScript) has checked the public key size.
     assert(pubkey.size() == mldsa65::PUBKEY_SIZE);
+    assert(sigversion == SigVersion::MLDSA || sigversion == SigVersion::QSCRIPT);
     // A signature is 2420 bytes, optionally followed by one sighash type byte (as in BIP341).
     if (sig.size() != mldsa65::SIGNATURE_SIZE && sig.size() != mldsa65::SIGNATURE_SIZE + 1) {
         return set_error(serror, SCRIPT_ERR_MLDSA_SIG_SIZE);
@@ -1783,7 +1818,7 @@ bool GenericTransactionSignatureChecker<T>::CheckMLDSASignature(std::span<const 
     }
     uint256 sighash;
     if (!this->txdata) return HandleMissingData(m_mdb);
-    if (!SignatureHashSchnorr(sighash, execdata, *txTo, nIn, hashtype, SigVersion::MLDSA, *this->txdata, m_mdb)) {
+    if (!SignatureHashSchnorr(sighash, execdata, *txTo, nIn, hashtype, sigversion, *this->txdata, m_mdb)) {
         return set_error(serror, SCRIPT_ERR_MLDSA_SIG_HASHTYPE);
     }
     if (!VerifyMLDSASignature(sig, pubkey, sighash)) return set_error(serror, SCRIPT_ERR_MLDSA_SIG);
@@ -1904,9 +1939,17 @@ static bool ExecuteWitnessScript(const std::span<const valtype>& stack_span, con
         if (stack.size() > MAX_STACK_SIZE) return set_error(serror, SCRIPT_ERR_STACK_SIZE);
     }
 
-    // Disallow stack item size > MAX_SCRIPT_ELEMENT_SIZE in witness stack
+    // BTCQ P2QSH: bounded script size and initial stack; larger elements (ML-DSA keys and signatures).
+    unsigned int max_element_size{MAX_SCRIPT_ELEMENT_SIZE};
+    if (sigversion == SigVersion::QSCRIPT) {
+        if (exec_script.size() > MAX_QSCRIPT_SIZE) return set_error(serror, SCRIPT_ERR_SCRIPT_SIZE);
+        if (stack.size() > MAX_STACK_SIZE) return set_error(serror, SCRIPT_ERR_STACK_SIZE);
+        max_element_size = MAX_QSCRIPT_ELEMENT_SIZE;
+    }
+
+    // Disallow stack item size > max_element_size in witness stack
     for (const valtype& elem : stack) {
-        if (elem.size() > MAX_SCRIPT_ELEMENT_SIZE) return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
+        if (elem.size() > max_element_size) return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
     }
 
     // Run the script interpreter.
@@ -2050,10 +2093,29 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
         }
         execdata.m_annex_present = false;
         execdata.m_annex_init = true;
-        if (!checker.CheckMLDSASignature(stack[0], pubkey, execdata, serror)) {
+        if (!checker.CheckMLDSASignature(stack[0], pubkey, SigVersion::MLDSA, execdata, serror)) {
             return false; // serror is set
         }
         return set_success(serror);
+    } else if (witversion == 3 && program.size() == WITNESS_V3_QSCRIPTHASH_SIZE && !is_p2sh) {
+        // BTCQ P2QSH: 32-byte non-P2SH witness v3 program (which encodes SHA256(script)).
+        // Witness: <stack items...> <script>. The script runs with ML-DSA-65 OP_CHECKSIG(ADD); no annex.
+        if (!(flags & SCRIPT_VERIFY_MLDSA)) return set_success(serror);
+        if (stack.size() == 0) return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_WITNESS_EMPTY);
+        const valtype& script_bytes = SpanPopBack(stack);
+        exec_script = CScript(script_bytes.begin(), script_bytes.end());
+        uint256 hash_exec_script;
+        CSHA256().Write(exec_script.data(), exec_script.size()).Finalize(hash_exec_script.begin());
+        if (memcmp(hash_exec_script.begin(), program.data(), WITNESS_V3_QSCRIPTHASH_SIZE)) {
+            return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+        }
+        execdata.m_annex_present = false;
+        execdata.m_annex_init = true;
+        execdata.m_tapleaf_hash = hash_exec_script;
+        execdata.m_tapleaf_hash_init = true;
+        execdata.m_validation_weight_left = ::GetSerializeSize(witness.stack) + VALIDATION_WEIGHT_OFFSET;
+        execdata.m_validation_weight_left_init = true;
+        return ExecuteWitnessScript(stack, exec_script, flags, SigVersion::QSCRIPT, checker, execdata, serror);
     } else if (!is_p2sh && CScript::IsPayToAnchor(witversion, program)) {
         return true;
     } else {

@@ -6,8 +6,8 @@ Status: **implemented in consensus and in the wallet, running on the public test
 
 BTCQ adds one output type, **P2MLDSA** (witness version 2). It is locked to an
 [ML-DSA-65](https://csrc.nist.gov/pubs/fips/204/final) public key (NIST FIPS 204, security category 3).
-On BTCQ mainnet it is also the **only** spendable output type that can be created.
-Every output, coinbase included, must be P2MLDSA or `OP_RETURN`. So no BTCQ coin is ever
+On BTCQ mainnet, it and P2QSH (post-quantum scripts, [p2qsh.md](p2qsh.md)) are the only spendable
+output types that can be created. Every output, coinbase included, must be P2MLDSA, P2QSH or `OP_RETURN`. So no BTCQ coin is ever
 locked to an ECDSA or Schnorr key that a quantum computer could break.
 
 ## Output

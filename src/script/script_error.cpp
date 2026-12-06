@@ -113,6 +113,10 @@ std::string ScriptErrorString(const ScriptError serror)
             return "Invalid ML-DSA signature hash type";
         case SCRIPT_ERR_MLDSA_SIG:
             return "Invalid ML-DSA signature";
+        case SCRIPT_ERR_QSCRIPT_VALIDATION_WEIGHT:
+            return "Too many ML-DSA signature checks for the size of the P2QSH witness";
+        case SCRIPT_ERR_QSCRIPT_CHECKMULTISIG:
+            return "OP_CHECKMULTISIG(VERIFY) is not available in P2QSH scripts (use OP_CHECKSIGADD)";
         case SCRIPT_ERR_TAPROOT_WRONG_CONTROL_SIZE:
             return "Invalid Taproot control block size";
         case SCRIPT_ERR_TAPSCRIPT_VALIDATION_WEIGHT:

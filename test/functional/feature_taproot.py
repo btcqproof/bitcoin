@@ -853,9 +853,9 @@ def spenders_taproot_active():
     for p2sh in [False, True]:
         for witver in range(1, 17):
             for witlen in [20, 31, 32, 33]:
-                if not p2sh and witver == 2 and witlen == 32:
-                    # BTCQ: native witness v2 with a 32-byte program is P2MLDSA, not an
-                    # unencumbered future version (see feature_p2mldsa.py).
+                if not p2sh and witver in (2, 3) and witlen == 32:
+                    # BTCQ: native witness v2 and v3 with a 32-byte program are P2MLDSA and P2QSH,
+                    # not unencumbered future versions (see feature_p2mldsa.py, feature_p2qsh.py).
                     continue
                 def mutate(spk):
                     prog = spk[2:]

@@ -693,6 +693,7 @@ static bool SignStep(const SigningProvider& provider, const BaseSignatureCreator
     case TxoutType::NONSTANDARD:
     case TxoutType::NULL_DATA:
     case TxoutType::WITNESS_UNKNOWN:
+    case TxoutType::WITNESS_V3_QSCRIPTHASH: // BTCQ: P2QSH spends are built outside the wallet for now
         return false;
     case TxoutType::WITNESS_V2_MLDSA: {
         // Only as the scriptPubKey itself: no P2SH wrapping (see doc/btcq/p2mldsa.md).

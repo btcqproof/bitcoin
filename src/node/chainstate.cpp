@@ -49,7 +49,10 @@ static ChainstateLoadResult CompleteChainstateInitialization(
             !chainman.m_blockman.LookupBlockIndex(chainman.GetConsensus().hashGenesisBlock)) {
         // If the loaded chain has a wrong genesis, bail out immediately
         // (we're likely using a testnet datadir, or the other way around).
-        return {ChainstateLoadStatus::FAILURE_INCOMPATIBLE_DB, _("Incorrect or no genesis block found. Wrong datadir for network?")};
+        // BTCQ: each network has its own data directory, so a wrong genesis here almost always means
+        // data from a pre-release build with an earlier genesis block. Report it as a plain failure,
+        // so that the GUI offers to rebuild the block database (-reindex) instead of only quitting.
+        return {ChainstateLoadStatus::FAILURE, _("Incorrect or no genesis block found. The block database is from an earlier BTCQ test build or another network")};
     }
 
     // Check for changed -prune state.  What we are concerned about is a user who has pruned blocks

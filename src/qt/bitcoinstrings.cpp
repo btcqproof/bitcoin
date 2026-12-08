@@ -131,7 +131,7 @@ QT_TRANSLATE_NOOP("bitcoin-core", "Flushing block file to disk failed. This is l
 QT_TRANSLATE_NOOP("bitcoin-core", "Flushing undo file to disk failed. This is likely the result of an I/O error."),
 QT_TRANSLATE_NOOP("bitcoin-core", "Ignoring duplicate -wallet %s."),
 QT_TRANSLATE_NOOP("bitcoin-core", "Incompatible options: -dnsseed=1 was explicitly specified, but -onlynet forbids connections to IPv4/IPv6"),
-QT_TRANSLATE_NOOP("bitcoin-core", "Incorrect or no genesis block found. Wrong datadir for network?"),
+QT_TRANSLATE_NOOP("bitcoin-core", "Incorrect or no genesis block found. The block database is from an earlier BTCQ test build or another network"),
 QT_TRANSLATE_NOOP("bitcoin-core", "Initialization sanity check failed. %s is shutting down."),
 QT_TRANSLATE_NOOP("bitcoin-core", "Input not found or already spent"),
 QT_TRANSLATE_NOOP("bitcoin-core", "Insufficient dbcache for block verification"),

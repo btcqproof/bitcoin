@@ -1,6 +1,6 @@
 # P2QSH: post-quantum scripts for BTCQ
 
-Status: **implemented in consensus, with functional tests. Not yet active on the public testnet. Review and audits are welcome.**
+Status: **implemented in consensus, with functional tests. Active on the public testnet since 7 December 2026 and on mainnet from the genesis block. Review and audits are welcome.**
 
 ## Why
 
@@ -103,7 +103,7 @@ and is part of mainnet from launch.
 On the public testnet, no witness v3 output could be created before (only P2MLDSA and `OP_RETURN`
 outputs were valid), so nodes with and without P2QSH agree on the existing chain. Older testnet
 nodes reject blocks with P2QSH outputs, though, so the first such block splits them off: testnet
-node operators need to upgrade before P2QSH is used there.
+nodes need build 5559391 or later (P2QSH has been in use there since 7 December 2026, 18:00 UTC).
 
 ## Wallet
 

@@ -51,12 +51,16 @@ Run `--selftest` to check that the script reproduces Bitcoin's own genesis block
 1. **Phase 1: fork setup** *(done)*. New genesis, network identity and branding.
 2. **Phase 2: post-quantum signatures** *(done)*.
    - Done: ML-DSA-65 (NIST FIPS 204, security category 3) in `src/crypto/mldsa65`, P2MLDSA outputs (witness v2) in
-     consensus, and the rule that every output must be P2MLDSA or OP_RETURN (mainnet and the
-     test networks; regtest only with `-test=pqonly`). Wallet: `mldsa()` descriptors, ML-DSA
+     consensus, and the rule that every output must be P2MLDSA, P2QSH or OP_RETURN (mainnet and
+     the test networks; regtest only with `-test=pqonly`). Wallet: `mldsa()` descriptors, ML-DSA
      addresses only (`btcq1z…`), signing, PSBT, encryption, backups. GUI: BTCQ branding,
      `btcq:` payment links, ML-DSA addresses in the Receive tab. Block weight limit raised
      to 16,000,000 WU for the larger signatures.
      See [doc/btcq/p2mldsa.md](doc/btcq/p2mldsa.md).
+   - P2QSH, post-quantum scripts (witness v3, `btcq1r…` addresses): multisig, time locks, HTLCs
+     and atomic swaps, where every signature check is ML-DSA-65. Wallet RPCs `getmldsapubkey` and
+     `signp2qsh`. Active from the genesis block on mainnet; on the testnet since 7 December 2026.
+     See [doc/btcq/p2qsh.md](doc/btcq/p2qsh.md).
    - Chain security: difficulty adjusts at every block (ASERT, 6-hour half-life on mainnet,
      easing every hour without a block), and nodes warn about reorganizations 10 blocks or
      deeper. Merged mining with Bitcoin (AuxPoW, Namecoin

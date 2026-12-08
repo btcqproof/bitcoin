@@ -85,6 +85,11 @@ def main():
         assert h == "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f", h
         print("selftest OK: Bitcoin genesis reproduced"); return
     if not a.message: ap.error("--message required")
+    # Consensus: a coinbase scriptSig is 2 to 100 bytes. Here it is 7 bytes of prefix plus the
+    # message push (1 or 2 bytes of opcode and length), so the message can be at most 91 bytes.
+    script_sig_len = len(coinbase_tx(a.message, b"", 0)) - (4 + 1 + 32 + 4 + 1 + 4 + 1 + 8 + 1 + 4)
+    if script_sig_len > 100:
+        ap.error(f"message is {len(a.message.encode())} bytes; the coinbase scriptSig would be {script_sig_len} bytes, over the 100-byte limit (max 91-byte message)")
     ntime, nonce, h, merkle, tx = mine(a.message, a.time, int(a.bits, 16), bytes.fromhex(a.script), a.reward, a.procs)
     print(f"message = {a.message}\nnTime   = {ntime}\nnNonce  = {nonce}\nnBits   = 0x{a.bits}\nhash    = {h}\nmerkle  = {merkle}\ncoinbase tx = {tx}")
 

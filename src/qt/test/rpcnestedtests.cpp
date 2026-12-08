@@ -82,7 +82,7 @@ void RPCNestedTests::rpcNestedTests()
     QVERIFY(result == result2);
 
     RPCConsole::RPCExecuteCommandLine(m_node, result, "getblock(getbestblockhash())[tx][0]", &filtered);
-    QVERIFY(result == "05e9c14c5f07a6c0dc33e91c9ed57d25352c1292f3a18f64e94d7cb7aeeb1798");
+    QVERIFY(result == "984491d658f4baf9d14e8142717383cc6eeb486525a3fa1b36d4f52a6909a143");
     QVERIFY(filtered == "getblock(getbestblockhash())[tx][0]");
 
     RPCConsole::RPCParseCommandLine(nullptr, result, "createwallet test true", false, &filtered);

@@ -1,7 +1,7 @@
 {
   "chain": "main",
   "test_chain": false,
-  "genesis": "00000000399194fc6cbdf60ecb909cb7c20f4757380a876db33974910cd6fb82",
+  "genesis": "0000000082cc99e07b82609fa3a00774a40871904a15932bb9ab34ff66d68a2b",
   "subsidy_halving_interval": 210000,
   "pow": {
     "limit": "00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff",

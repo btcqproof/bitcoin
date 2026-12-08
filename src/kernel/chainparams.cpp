@@ -79,7 +79,7 @@ static CBlock CreateGenesisBlock(uint32_t nTime, uint32_t nNonce, uint32_t nBits
  */
 static CBlock CreateBTCQGenesisBlock(uint32_t nTime, uint32_t nNonce, uint32_t nBits, int32_t nVersion, const CAmount& genesisReward)
 {
-    const char* pszTimestamp = "Crypto Times 05/Dec/2026 BTC Plunges 17% to $43K as Quantum Panic, $3.79B Liquidations Hit";
+    const char* pszTimestamp = "08/Dec/2026 Anthropic, OpenAI discover 'serious' weakness in elliptic-curve cryptography";
     const CScript genesisOutputScript = CScript() << OP_RETURN;
     return CreateGenesisBlock(pszTimestamp, genesisOutputScript, nTime, nNonce, nBits, nVersion, genesisReward);
 }
@@ -171,10 +171,10 @@ public:
         m_assumed_blockchain_size = 1;
         m_assumed_chain_state_size = 1;
 
-        genesis = CreateBTCQGenesisBlock(1796428800, 327452573, 0x1d00ffff, 1, 50 * COIN);
+        genesis = CreateBTCQGenesisBlock(1797782401, 3752311477, 0x1d00ffff, 1, 50 * COIN); // BTCQ: launch time, 2026-12-20 16:00:01 UTC
         consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256{"00000000399194fc6cbdf60ecb909cb7c20f4757380a876db33974910cd6fb82"});
-        assert(genesis.hashMerkleRoot == uint256{"05e9c14c5f07a6c0dc33e91c9ed57d25352c1292f3a18f64e94d7cb7aeeb1798"});
+        assert(consensus.hashGenesisBlock == uint256{"0000000082cc99e07b82609fa3a00774a40871904a15932bb9ab34ff66d68a2b"});
+        assert(genesis.hashMerkleRoot == uint256{"984491d658f4baf9d14e8142717383cc6eeb486525a3fa1b36d4f52a6909a143"});
 
         // BTCQ: DNS seed on the project server; fixed seeds (contrib/seeds/nodes_main.txt) as fallback.
         vSeeds.clear();
@@ -196,7 +196,7 @@ public:
         m_assumeutxo_data = {};
 
         chainTxData = ChainTxData{
-            .nTime    = 1796428800,
+            .nTime    = 1797782401,
             .tx_count = 1,
             .dTxRate  = 0,
         };

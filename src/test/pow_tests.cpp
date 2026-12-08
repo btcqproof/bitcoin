@@ -148,7 +148,7 @@ BOOST_AUTO_TEST_CASE(asert_chain)
     BOOST_CHECK_EQUAL(blocks.back().nBits, params.asert_anchor_bits);
     arith_uint256 anchor;
     anchor.SetCompact(params.asert_anchor_bits);
-    const auto near{[](uint32_t bits, const arith_uint256& want) {
+    const auto close_to{[](uint32_t bits, const arith_uint256& want) {
         arith_uint256 got;
         got.SetCompact(bits);
         return got >= want * 9990 / 10000 && got <= want * 10010 / 10000;
@@ -166,19 +166,19 @@ BOOST_AUTO_TEST_CASE(asert_chain)
     // One step equals a sixth of the half-life on mainnet (2^(1/6) ~= 1.122462).
     BOOST_REQUIRE_EQUAL(params.asert_half_life, 6 * step);
     next.nTime = parent_time + step;
-    BOOST_CHECK(near(GetNextWorkRequired(&blocks.back(), &next, params), anchor * 1122462 / 1000000));
+    BOOST_CHECK(close_to(GetNextWorkRequired(&blocks.back(), &next, params), anchor * 1122462 / 1000000));
     next.nTime = parent_time + 2 * step - 1;
-    BOOST_CHECK(near(GetNextWorkRequired(&blocks.back(), &next, params), anchor * 1122462 / 1000000));
+    BOOST_CHECK(close_to(GetNextWorkRequired(&blocks.back(), &next, params), anchor * 1122462 / 1000000));
     // Six steps (one half-life) late: twice as easy.
     next.nTime = parent_time + 6 * step + 59;
-    BOOST_CHECK(near(GetNextWorkRequired(&blocks.back(), &next, params), anchor * 2));
+    BOOST_CHECK(close_to(GetNextWorkRequired(&blocks.back(), &next, params), anchor * 2));
     // Easing does not carry over: the following block is judged from the late block's own time.
     // A parent a full half-life behind schedule, then a prompt child: plain ASERT gives 2x easier.
     blocks.back().nTime += params.asert_half_life;
     next.nTime = blocks.back().nTime + 600;
-    BOOST_CHECK(near(GetNextWorkRequired(&blocks.back(), &next, params), anchor * 2));
+    BOOST_CHECK(close_to(GetNextWorkRequired(&blocks.back(), &next, params), anchor * 2));
     // Without a header (nothing to measure lateness from) the plain target is used.
-    BOOST_CHECK(near(GetNextWorkRequired(&blocks.back(), nullptr, params), anchor * 2));
+    BOOST_CHECK(close_to(GetNextWorkRequired(&blocks.back(), nullptr, params), anchor * 2));
     // Any transition is permitted for headers sync.
     BOOST_CHECK(PermittedDifficultyTransition(params, 301, params.asert_anchor_bits, 0x1d00ffff));
 }

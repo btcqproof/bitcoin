@@ -138,7 +138,13 @@ public:
         consensus.fPowAllowMinDifficultyBlocks = false;
         consensus.enforce_BIP94 = false;
         consensus.fPowNoRetargeting = false;
-        consensus.asert_half_life = 24 * 60 * 60; // BTCQ: ASERT, target halves or doubles per day ahead of or behind schedule
+        // BTCQ mainnet difficulty (see doc/btcq/chain-security.md): ASERT with a 6-hour half-life,
+        // anchored at about 100 TH/s rather than at the genesis block's minimum difficulty, so the
+        // first miners cannot take thousands of blocks while it catches up; and late-block easing
+        // in 1-hour steps, so the chain recovers in hours when a large miner leaves suddenly.
+        consensus.asert_half_life = 6 * 60 * 60;
+        consensus.asert_anchor_bits = 0x1a013370; // difficulty ~14.0 million, ~100 TH/s at 10 minutes a block
+        consensus.asert_late_step = 60 * 60;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 28;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
@@ -170,8 +176,9 @@ public:
         assert(consensus.hashGenesisBlock == uint256{"00000000399194fc6cbdf60ecb909cb7c20f4757380a876db33974910cd6fb82"});
         assert(genesis.hashMerkleRoot == uint256{"05e9c14c5f07a6c0dc33e91c9ed57d25352c1292f3a18f64e94d7cb7aeeb1798"});
 
-        // BTCQ: no DNS seeds yet. Add them here once seed nodes exist.
+        // BTCQ: DNS seed on the project server; fixed seeds (contrib/seeds/nodes_main.txt) as fallback.
         vSeeds.clear();
+        vSeeds.emplace_back("seed.btcquantumproof.com.");
 
         base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,58);  // 'Q'
         base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,60);  // 'R'
@@ -181,7 +188,7 @@ public:
 
         bech32_hrp = "btcq";
 
-        vFixedSeeds.clear();
+        vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_main), std::end(chainparams_seed_main));
 
         fDefaultConsistencyChecks = false;
         m_is_mockable_chain = false;

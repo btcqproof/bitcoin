@@ -130,6 +130,14 @@ struct Params {
     /** BTCQ: target (compact) of the ASERT anchor, block 0. 0 means the genesis block's nBits. */
     uint32_t asert_anchor_bits{0};
     /**
+     * BTCQ: late-block easing step in seconds (0 = off). When a block's own timestamp is at least
+     * this long after its parent's, its ASERT target is computed as if the parent had been that many
+     * whole steps later, so after a sudden loss of hashrate the difficulty keeps falling while no
+     * block is found, instead of waiting for the next block. Whole steps keep the target constant
+     * within each step, so miners and pools that roll the timestamp by seconds are not affected.
+     */
+    int64_t asert_late_step{0};
+    /**
      * BTCQ: merged-mining chain ID. It selects the slot of BTCQ in a parent block's
      * merged-mining Merkle tree. Blocks may be mined directly or merge-mined (AuxPoW).
      */

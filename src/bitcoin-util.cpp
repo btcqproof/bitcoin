@@ -187,6 +187,9 @@ static int GetChainParams(const std::vector<std::string>& args, std::string& str
                 if (consensus.asert_anchor_bits != 0) {
                     pow.pushKV("asert_anchor_bits", strprintf("%08x", consensus.asert_anchor_bits));
                 }
+                if (consensus.asert_late_step != 0) {
+                    pow.pushKV("asert_late_step", consensus.asert_late_step);
+                }
             } else {
                 pow.pushKV("difficulty_retarget_interval", consensus.DifficultyAdjustmentInterval());
             }

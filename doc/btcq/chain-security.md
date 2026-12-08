@@ -16,18 +16,47 @@ the chain is ahead of or behind its ideal schedule of one block every 10 minutes
 target = anchor_target * 2^((time_since_anchor_parent - 600 * (blocks_since_anchor + 1)) / half_life)
 ```
 
-- `half_life` is **1 day** (`consensus.asert_half_life`): for every day the chain is behind
-  schedule the target doubles (difficulty halves), and for every day ahead it halves.
+- `half_life` (`consensus.asert_half_life`) is **6 hours on mainnet** and 1 day on the test
+  networks: for every half-life the chain is behind schedule the target doubles (difficulty
+  halves), and for every half-life ahead it halves.
 - Integer arithmetic only, with the same cubic approximation of 2^x as Bitcoin Cash (error
   below 0.013%), clamped between 1 and `powLimit`.
-- The result depends only on the previous block, so a burst of fast blocks or a miner who
-  leaves cannot stall the chain for weeks, as happens with a 2,016-block window.
-- On the test network, a block more than 20 minutes after the previous one may still use the
-  minimum difficulty. Because ASERT works from the anchor, those blocks do not lower the
+- **Anchor** (`consensus.asert_anchor_bits`): on mainnet the anchor target is `0x1a013370`,
+  difficulty about 14 million, which is about 100 TH/s at one block every 10 minutes. The
+  genesis block itself stays at the minimum difficulty. Starting from the minimum instead
+  would let the first ASIC miners take thousands of blocks in minutes while ASERT catches up.
+- **Genesis time = launch time.** ASERT measures the schedule from the genesis timestamp, so
+  the mainnet genesis block carries the launch time. A genesis block dated weeks before the
+  first mined block would put the chain weeks behind schedule and drop the difficulty to the
+  minimum. Blocks may be at most 2 hours in the future, so none can be mined more than 2 hours
+  before the launch time.
+- **Late-block easing** (`consensus.asert_late_step`, mainnet only, 1 hour): plain ASERT
+  only lowers the difficulty when a block is found. If a large miner leaves suddenly, the
+  remaining miners could wait days for the next block. With easing, a block whose own
+  timestamp is at least one step after its parent's is targeted as if the parent had been that
+  many whole steps later: each hour of waiting makes the next block 2^(1/6), about 12%, easier
+  (one half-life, twice as easy, every 6 hours). Whole steps keep the target constant inside
+  each hour, so pools and miners that roll the timestamp by seconds are not affected; only a
+  job that crosses an hour boundary needs new work, as on Bitcoin's testnet. The easing does
+  not carry over: the next block is judged from the late block's own time, by plain ASERT. A
+  miner who sets a timestamp up to 2 hours in the future gains at most two steps on that one
+  block, and nodes whose clocks are behind will delay such a block.
+- Simulated outcomes (`contrib/btcq/asert-sim.py`; 10-minute target, Poisson block finding):
+
+  | Scenario | 1-day half-life, anchor at minimum | 1-day half-life, anchor 100 TH/s | Mainnet now |
+  |---|---|---|---|
+  | 100 TH/s steady from launch: blocks in the first day | 3,421 | 159 | 155 |
+  | 1 EH/s merged miner from launch: blocks in the first day | 5,330 | 1,925 | 615 |
+  | 60 TH/s for 46 min, then 0.3 TH/s (the testnet event): longest gap | - | 83 h | 5 h |
+  | 100 TH/s, plus 1 EH/s for 6 h on day 3: longest gap | 96 h | 142 h | 36 h |
+  | Only 5 TH/s (anchor 20x too high): blocks in the first day | 2,788 | 11 | 32 |
+
+- The result depends only on the previous block (and, for easing, the block's own time), so
+  a burst of fast blocks or a miner who leaves cannot stall the chain for weeks, as happens
+  with a 2,016-block window.
+- On the test networks, a block more than 20 minutes after the previous one may still use
+  the minimum difficulty. Because ASERT works from the anchor, those blocks do not lower the
   targets after them.
-- `consensus.asert_anchor_bits` can set the anchor target separately from the genesis
-  block. For mainnet it should be set at launch from the expected hash power, so that the
-  first blocks are not mined at the minimum difficulty in a few minutes.
 - Headers sync: `PermittedDifficultyTransition` cannot bound a per-block change without
   block times, so it accepts any change when ASERT is on (as on the test networks). Headers
   sync still checks each header's proof of work and the total work.

@@ -159,7 +159,13 @@ unsigned int GetNextASERTWorkRequired(const CBlockIndex* pindexLast, const CBloc
     arith_uint256 ref_target;
     ref_target.SetCompact(params.asert_anchor_bits ? params.asert_anchor_bits : anchor->nBits);
     // The anchor's parent time is taken as one spacing before the genesis block.
-    const int64_t time_diff{pindexLast->GetBlockTime() - (anchor->GetBlockTime() - params.nPowTargetSpacing)};
+    int64_t time_diff{pindexLast->GetBlockTime() - (anchor->GetBlockTime() - params.nPowTargetSpacing)};
+    // Late-block easing: count whole steps between the parent's timestamp and this block's own.
+    // A timestamp can be at most 2 hours in the future, which bounds what a miner gains by lying.
+    if (params.asert_late_step > 0 && pblock != nullptr) {
+        const int64_t late{pblock->GetBlockTime() - pindexLast->GetBlockTime()};
+        if (late >= params.asert_late_step) time_diff += (late / params.asert_late_step) * params.asert_late_step;
+    }
     const int64_t height_diff{pindexLast->nHeight - anchor->nHeight};
     return CalculateASERT(ref_target, params.nPowTargetSpacing, time_diff, height_diff,
                           pow_limit, params.asert_half_life).GetCompact();

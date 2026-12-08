@@ -128,10 +128,12 @@ BOOST_AUTO_TEST_CASE(asert_calculation)
 
 BOOST_AUTO_TEST_CASE(asert_chain)
 {
-    // Mainnet: every block target comes from the genesis anchor.
+    // Mainnet: every block target comes from the anchor target, set apart from the genesis block's.
     const auto chainParams = CreateChainParams(*m_node.args, ChainType::MAIN);
     const Consensus::Params& params{chainParams->GetConsensus()};
     BOOST_REQUIRE(params.asert_half_life > 0);
+    BOOST_REQUIRE(params.asert_anchor_bits != 0);
+    BOOST_REQUIRE(params.asert_late_step > 0);
     std::vector<CBlockIndex> blocks(300);
     for (size_t i = 0; i < blocks.size(); i++) {
         blocks[i].pprev = i ? &blocks[i - 1] : nullptr;
@@ -139,22 +141,46 @@ BOOST_AUTO_TEST_CASE(asert_chain)
         blocks[i].nTime = 1765000000 + i * 600;  // exactly on schedule
         CBlockHeader header;
         header.nTime = blocks[i].nTime;
-        blocks[i].nBits = i ? GetNextWorkRequired(&blocks[i - 1], &header, params) : 0x1c0ffff0;
+        blocks[i].nBits = i ? GetNextWorkRequired(&blocks[i - 1], &header, params) : 0x1d00ffff;
         blocks[i].BuildSkip();
     }
-    // On schedule the target stays at the anchor's.
-    BOOST_CHECK_EQUAL(blocks.back().nBits, 0x1c0ffff0U);
-    // A block 2 days late gets a 4x easier target (2 half-lives of 1 day).
-    CBlockHeader late;
-    blocks.back().nTime += 2 * 24 * 60 * 60;
-    late.nTime = blocks.back().nTime + 600;
-    arith_uint256 got, want;
-    got.SetCompact(GetNextWorkRequired(&blocks.back(), &late, params));
-    want.SetCompact(0x1c0ffff0);
-    want *= 4;
-    BOOST_CHECK(got >= want * 9998 / 10000 && got <= want * 10002 / 10000);
+    // On schedule the target stays at the anchor's, not at the genesis block's minimum difficulty.
+    BOOST_CHECK_EQUAL(blocks.back().nBits, params.asert_anchor_bits);
+    arith_uint256 anchor;
+    anchor.SetCompact(params.asert_anchor_bits);
+    const auto near{[](uint32_t bits, const arith_uint256& want) {
+        arith_uint256 got;
+        got.SetCompact(bits);
+        return got >= want * 9990 / 10000 && got <= want * 10010 / 10000;
+    }};
+    CBlockHeader next;
+
+    // Late-block easing: a block less than one step after its parent gets the plain ASERT target;
+    // each whole step of lateness counts as if the parent had been that much later.
+    const int64_t step{params.asert_late_step};
+    const int64_t parent_time{blocks.back().GetBlockTime()};
+    next.nTime = parent_time + 600;
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks.back(), &next, params), params.asert_anchor_bits);
+    next.nTime = parent_time + step - 1;
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks.back(), &next, params), params.asert_anchor_bits);
+    // One step equals a sixth of the half-life on mainnet (2^(1/6) ~= 1.122462).
+    BOOST_REQUIRE_EQUAL(params.asert_half_life, 6 * step);
+    next.nTime = parent_time + step;
+    BOOST_CHECK(near(GetNextWorkRequired(&blocks.back(), &next, params), anchor * 1122462 / 1000000));
+    next.nTime = parent_time + 2 * step - 1;
+    BOOST_CHECK(near(GetNextWorkRequired(&blocks.back(), &next, params), anchor * 1122462 / 1000000));
+    // Six steps (one half-life) late: twice as easy.
+    next.nTime = parent_time + 6 * step + 59;
+    BOOST_CHECK(near(GetNextWorkRequired(&blocks.back(), &next, params), anchor * 2));
+    // Easing does not carry over: the following block is judged from the late block's own time.
+    // A parent a full half-life behind schedule, then a prompt child: plain ASERT gives 2x easier.
+    blocks.back().nTime += params.asert_half_life;
+    next.nTime = blocks.back().nTime + 600;
+    BOOST_CHECK(near(GetNextWorkRequired(&blocks.back(), &next, params), anchor * 2));
+    // Without a header (nothing to measure lateness from) the plain target is used.
+    BOOST_CHECK(near(GetNextWorkRequired(&blocks.back(), nullptr, params), anchor * 2));
     // Any transition is permitted for headers sync.
-    BOOST_CHECK(PermittedDifficultyTransition(params, 301, 0x1c0ffff0, 0x1d00ffff));
+    BOOST_CHECK(PermittedDifficultyTransition(params, 301, params.asert_anchor_bits, 0x1d00ffff));
 }
 
 BOOST_AUTO_TEST_CASE(CheckProofOfWork_test_negative_target)

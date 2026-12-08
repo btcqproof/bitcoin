@@ -139,11 +139,11 @@ public:
         consensus.enforce_BIP94 = false;
         consensus.fPowNoRetargeting = false;
         // BTCQ mainnet difficulty (see doc/btcq/chain-security.md): ASERT with a 6-hour half-life,
-        // anchored at about 100 TH/s rather than at the genesis block's minimum difficulty, so the
+        // anchored at about 10 TH/s rather than at the genesis block's minimum difficulty, so the
         // first miners cannot take thousands of blocks while it catches up; and late-block easing
         // in 1-hour steps, so the chain recovers in hours when a large miner leaves suddenly.
         consensus.asert_half_life = 6 * 60 * 60;
-        consensus.asert_anchor_bits = 0x1a013370; // difficulty ~14.0 million, ~100 TH/s at 10 minutes a block
+        consensus.asert_anchor_bits = 0x1a0c0269; // difficulty ~1.4 million, ~10 TH/s at 10 minutes a block
         consensus.asert_late_step = 60 * 60;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 28;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;

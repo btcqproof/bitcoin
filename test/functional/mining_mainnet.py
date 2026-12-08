@@ -6,7 +6,7 @@
 """Test mainnet difficulty as seen by the mining RPCs.
 
 BTCQ: mainnet sets the target of every block with ASERT (half-life 6 hours) from an anchor
-target of about 100 TH/s, not from the genesis block's minimum difficulty, and eases the
+target of about 10 TH/s, not from the genesis block's minimum difficulty, and eases the
 target for a block that comes at least one hour after its parent (late-block easing in whole
 hours). See doc/btcq/chain-security.md.
 
@@ -29,7 +29,7 @@ from test_framework.blocktools import (
 )
 from test_framework.messages import uint256_from_compact
 
-ANCHOR_N_BITS = 0x1a013370  # consensus.asert_anchor_bits
+ANCHOR_N_BITS = 0x1a0c0269  # consensus.asert_anchor_bits
 HALF_LIFE = 6 * 60 * 60     # consensus.asert_half_life
 LATE_STEP = 60 * 60         # consensus.asert_late_step
 
@@ -57,7 +57,7 @@ class MiningMainnetTest(BitcoinTestFramework):
         genesis = node.getblockheader(node.getbestblockhash())
         genesis_time = genesis["time"]
         anchor_difficulty = difficulty(ANCHOR_N_BITS)
-        assert 13_900_000 < anchor_difficulty < 14_000_000
+        assert 1_390_000 < anchor_difficulty < 1_400_000
 
         self.log.info("The genesis block itself is at the minimum difficulty")
         assert_equal(genesis["bits"], nbits_str(DIFF_1_N_BITS))

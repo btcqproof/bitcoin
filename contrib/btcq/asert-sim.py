@@ -55,13 +55,13 @@ SCENARIOS = {
     "1 EH/s merged miner from launch": lambda t: 1e6 * TH,
     "60 TH/s for 46 min on day 3, otherwise 0.3 TH/s": lambda t: 60 * TH if 3 * 86400 < t < 3 * 86400 + 2760 else 0.3 * TH,
     "100 TH/s, plus 1 EH/s for 6 h on day 3": lambda t: 1e6 * TH if 3 * 86400 < t < 3 * 86400 + 6 * 3600 else 100 * TH,
-    "only 5 TH/s (anchor 20x too high)": lambda t: 5 * TH,
+    "only 1 TH/s (anchor 10x too high)": lambda t: 1 * TH,
 }
 
 SETTINGS = [
     ("before: half-life 1 day, anchor at minimum", dict(half_life=86400, anchor_diff=1)),
-    ("before, but anchored at 100 TH/s", dict(half_life=86400, anchor_diff=difficulty_for(100 * TH))),
-    ("mainnet: 6 h, anchor 100 TH/s, 1 h easing", dict(half_life=6 * 3600, anchor_diff=difficulty_for(100 * TH), late_step=3600)),
+    ("before, but anchored at 10 TH/s", dict(half_life=86400, anchor_diff=difficulty_for(10 * TH))),
+    ("mainnet: 6 h, anchor 10 TH/s, 1 h easing", dict(half_life=6 * 3600, anchor_diff=difficulty_for(10 * TH), late_step=3600)),
 ]
 
 if __name__ == "__main__":

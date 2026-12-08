@@ -21,10 +21,14 @@ target = anchor_target * 2^((time_since_anchor_parent - 600 * (blocks_since_anch
   halves), and for every half-life ahead it halves.
 - Integer arithmetic only, with the same cubic approximation of 2^x as Bitcoin Cash (error
   below 0.013%), clamped between 1 and `powLimit`.
-- **Anchor** (`consensus.asert_anchor_bits`): on mainnet the anchor target is `0x1a013370`,
-  difficulty about 14 million, which is about 100 TH/s at one block every 10 minutes. The
+- **Anchor** (`consensus.asert_anchor_bits`): on mainnet the anchor target is `0x1a0c0269`,
+  difficulty about 1.4 million, which is about 10 TH/s at one block every 10 minutes. The
   genesis block itself stays at the minimum difficulty. Starting from the minimum instead
   would let the first ASIC miners take thousands of blocks in minutes while ASERT catches up.
+  The anchor is set low enough that a launch with a few home miners and small rented
+  hashrate finds blocks within hours; the 6-hour half-life, not the anchor, is what limits a
+  large miner (1 EH/s from launch gets about 740 blocks on the first day at this anchor,
+  about 620 at a 100 TH/s anchor).
 - **Genesis time = launch time.** ASERT measures the schedule from the genesis timestamp, so
   the mainnet genesis block carries the launch time. A genesis block dated weeks before the
   first mined block would put the chain weeks behind schedule and drop the difficulty to the
@@ -43,13 +47,13 @@ target = anchor_target * 2^((time_since_anchor_parent - 600 * (blocks_since_anch
   block, and nodes whose clocks are behind will delay such a block.
 - Simulated outcomes (`contrib/btcq/asert-sim.py`; 10-minute target, Poisson block finding):
 
-  | Scenario | 1-day half-life, anchor at minimum | 1-day half-life, anchor 100 TH/s | Mainnet now |
+  | Scenario | 1-day half-life, anchor at minimum | 1-day half-life, anchor 10 TH/s | Mainnet now |
   |---|---|---|---|
-  | 100 TH/s steady from launch: blocks in the first day | 3,421 | 159 | 155 |
-  | 1 EH/s merged miner from launch: blocks in the first day | 5,330 | 1,925 | 615 |
-  | 60 TH/s for 46 min, then 0.3 TH/s (the testnet event): longest gap | - | 83 h | 5 h |
-  | 100 TH/s, plus 1 EH/s for 6 h on day 3: longest gap | 96 h | 142 h | 36 h |
-  | Only 5 TH/s (anchor 20x too high): blocks in the first day | 2,788 | 11 | 32 |
+  | 100 TH/s steady from launch: blocks in the first day | 3,421 | 494 | 258 |
+  | 1 EH/s merged miner from launch: blocks in the first day | 5,330 | 2,384 | 736 |
+  | 60 TH/s for 46 min, then 0.3 TH/s (the testnet event): longest gap | - | 10 h | 7 h |
+  | 100 TH/s, plus 1 EH/s for 6 h on day 3: longest gap | 96 h | 451 h | 18 h |
+  | Only 1 TH/s (anchor 10x too high): blocks in the first day | 2,457 | 21 | 47 |
 
 - The result depends only on the previous block (and, for easing, the block's own time), so
   a burst of fast blocks or a miner who leaves cannot stall the chain for weeks, as happens

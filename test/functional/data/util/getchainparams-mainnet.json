@@ -8,7 +8,7 @@
     "target_spacing": 600,
     "retarget": "asert",
     "asert_half_life": 21600,
-    "asert_anchor_bits": "1a013370",
+    "asert_anchor_bits": "1a0c0269",
     "asert_late_step": 3600,
     "mindiff_blocks": "no"
   },

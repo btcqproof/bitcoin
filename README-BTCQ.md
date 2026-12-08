@@ -5,8 +5,9 @@ Its goal is security against quantum computers from block 0.
 
 Website: https://btcquantumproof.com
 
-> **Status: public testnet (Phase 3 done).** There is no mainnet yet, no coin sale and no premine.
-> The genesis block's output is `OP_RETURN` and can never be spent.
+> **Status: mainnet launches Sunday 20 December 2026, 16:00 UTC.** The public testnet has been
+> live since 5 December 2026. No coin sale, no premine, no dev fee. The genesis block's output is
+> `OP_RETURN` and can never be spent.
 
 ## Chain parameters (mainnet)
 
@@ -26,15 +27,21 @@ Website: https://btcquantumproof.com
 | Data directory | `~/.btcq` | `~/.bitcoin` |
 | Soft forks (BIP34/65/66, CSV, SegWit, Taproot) | active from block 1 | activated over time |
 
-Genesis message: `Crypto Times 05/Dec/2026 BTC Plunges 17% to $43K as Quantum Panic, $3.79B Liquidations Hit`
+Genesis message (the title of The Block's report of 8 December 2026):
+`08/Dec/2026 Anthropic, OpenAI discover 'serious' weakness in elliptic-curve cryptography`
 
 | Genesis field | Value |
 |---|---|
-| Hash | `00000000399194fc6cbdf60ecb909cb7c20f4757380a876db33974910cd6fb82` |
-| Merkle root | `05e9c14c5f07a6c0dc33e91c9ed57d25352c1292f3a18f64e94d7cb7aeeb1798` |
-| nTime | `1796428800` (2026-12-05 00:00:00 UTC) |
-| nNonce | `327452573` |
+| Hash | `0000000082cc99e07b82609fa3a00774a40871904a15932bb9ab34ff66d68a2b` |
+| Merkle root | `984491d658f4baf9d14e8142717383cc6eeb486525a3fa1b36d4f52a6909a143` |
+| nTime | `1797782401` (2026-12-20 16:00:01 UTC, the launch time) |
+| nNonce | `3752311477` |
 | nBits | `0x1d00ffff` |
+
+ASERT measures the block schedule from the genesis time, and blocks may be at most 2 hours
+in the future, so no block can be mined before 14:00 UTC on 20 December 2026. Block 1 starts at
+a difficulty of about 1.4 million (about 10 TH/s); see
+[doc/btcq/chain-security.md](doc/btcq/chain-security.md).
 
 The genesis block can be reproduced with `contrib/btcq/mine_genesis.py`.
 Run `--selftest` to check that the script reproduces Bitcoin's own genesis block.
@@ -50,23 +57,24 @@ Run `--selftest` to check that the script reproduces Bitcoin's own genesis block
      `btcq:` payment links, ML-DSA addresses in the Receive tab. Block weight limit raised
      to 16,000,000 WU for the larger signatures.
      See [doc/btcq/p2mldsa.md](doc/btcq/p2mldsa.md).
-   - Chain security: difficulty adjusts at every block (ASERT) and nodes refuse reorganizations
-     deeper than 100 blocks once synced. Merged mining with Bitcoin (AuxPoW, Namecoin
+   - Chain security: difficulty adjusts at every block (ASERT, 6-hour half-life on mainnet,
+     easing every hour without a block), and nodes warn about reorganizations 10 blocks or
+     deeper. Merged mining with Bitcoin (AuxPoW, Namecoin
      format) lets Bitcoin pools mine BTCQ at no extra hash cost. See
      [doc/btcq/chain-security.md](doc/btcq/chain-security.md) and
      [doc/btcq/merged-mining.md](doc/btcq/merged-mining.md).
    - Valid ML-DSA signatures are cached, so a transaction is not verified again when its block arrives.
 3. **Phase 3: public testnet** *(done, live since 5 December 2026)*: `-testnet4`, explorer, faucet, pool and seed node.
-   The desktop app and the node have a built-in CPU miner (Mining box, `setgenerate`); testnet
-   release builds start on the testnet by default (`-DBTCQ_DEFAULT_CHAIN=testnet4`).
+   The desktop app and the node have a built-in CPU miner (Mining box, `setgenerate`). Mainnet
+   release builds start on mainnet; run them with `-testnet4` for the testnet.
    See [doc/btcq/testnet.md](doc/btcq/testnet.md).
-4. **Phase 4: mainnet launch**, announced in advance. Review and audits are welcome at any stage.
+4. **Phase 4: mainnet launch**: Sunday 20 December 2026, 16:00 UTC. Review and audits are welcome at any stage.
 
 ## Known open issues
 
 - Testnet3 and signet still use Bitcoin's parameters; the BTCQ public testnet is `-testnet4`.
 - Windows and macOS builds are not code-signed or notarized yet.
-- Mainnet launch parameters (the launch-day genesis headline, more seed nodes) are still to be set.
+- Mainnet has one seed node at launch (`seed.btcquantumproof.com`); more are welcome.
 
 ## License
 

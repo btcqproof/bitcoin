@@ -47,9 +47,11 @@ class WalletFallbackFeeTest(BitcoinTestFramework):
         node.replace_in_config([("fallbackfee=", "#fallbackfee=")])
         self.restart_node(0)
 
-        # Sending a transaction with no -fallbackfee setting fails, since the
-        # default value is 0.
-        self.sending_fails(node)
+        # BTCQ: with no -fallbackfee setting, sending succeeds at the default
+        # fallback fee of 5 sat/vB (Bitcoin's default of 0 disables it).
+        txid = node.sendtoaddress(node.getnewaddress(), 1)
+        assert_equal(node.gettransaction(txid)["fee"], -node.getmempoolentry(txid)["fees"]["base"])
+        assert_equal(node.getmempoolentry(txid)["fees"]["base"] * 100_000_000 // node.getmempoolentry(txid)["vsize"], 5)
 
         # Sending a tx with explicitly disabled fallback fee fails.
         self.restart_node(0, extra_args=["-fallbackfee=0"])

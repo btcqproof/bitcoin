@@ -103,7 +103,10 @@ void NotifyWalletLoaded(WalletContext& context, const std::shared_ptr<CWallet>& 
 std::unique_ptr<WalletDatabase> MakeWalletDatabase(const std::string& name, const DatabaseOptions& options, DatabaseStatus& status, bilingual_str& error);
 
 //! -fallbackfee default
-inline constexpr CAmount DEFAULT_FALLBACK_FEE = 0;
+//! BTCQ: 5 sat/vB rather than Bitcoin's 0 (disabled). A young chain with few transactions has no fee
+//! estimates for a long time, and with the fallback disabled every send from a new wallet would fail.
+//! A simple ML-DSA spend (~1,450 vB) pays about 0.0000725 BTCQ at this rate.
+inline constexpr CAmount DEFAULT_FALLBACK_FEE = 5'000;
 //! -discardfee default
 inline constexpr CAmount DEFAULT_DISCARD_FEE{10'000};
 //! -mintxfee default

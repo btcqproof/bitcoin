@@ -69,8 +69,7 @@ Run `--selftest` to check that the script reproduces Bitcoin's own genesis block
      [doc/btcq/merged-mining.md](doc/btcq/merged-mining.md).
    - Valid ML-DSA signatures are cached, so a transaction is not verified again when its block arrives.
 3. **Phase 3: public testnet** *(done, live since 5 December 2026)*: `-testnet4`, explorer, faucet, pool and seed node.
-   The desktop app and the node have a built-in CPU miner (Mining box, `setgenerate`). Mainnet
-   release builds start on mainnet; run them with `-testnet4` for the testnet.
+   Mainnet release builds start on mainnet; run them with `-testnet4` for the testnet.
    See [doc/btcq/testnet.md](doc/btcq/testnet.md).
 4. **Phase 4: mainnet launch**: Sunday 20 December 2026, 16:00 UTC. Review and audits are welcome at any stage.
 

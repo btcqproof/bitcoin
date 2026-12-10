@@ -175,8 +175,6 @@ if(ENABLE_WALLET)
       editaddressdialog.h
       openuridialog.cpp
       openuridialog.h
-      miningwidget.cpp
-      miningwidget.h
       overviewpage.cpp
       overviewpage.h
       paymentserver.cpp

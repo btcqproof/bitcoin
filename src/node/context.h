@@ -43,7 +43,6 @@ class SignalInterrupt;
 }
 
 namespace node {
-class InternalMiner;
 class KernelNotifications;
 class Warnings;
 
@@ -84,8 +83,6 @@ struct NodeContext {
     //! Reference to chain client that should used to load or create wallets
     //! opened by the gui.
     std::unique_ptr<interfaces::Mining> mining;
-    //! BTCQ: built-in CPU miner (setgenerate), created on first use
-    std::unique_ptr<InternalMiner> internal_miner;
     //! Mining options used to create block templates. This value member is an
     //! exception to the dependency guidance above because BlockCreateOptions is
     //! a minimal dependency. It could be moved to the BlockTemplateCache

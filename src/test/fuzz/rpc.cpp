@@ -67,8 +67,6 @@ std::string g_limit_to_rpc_command;
 // resulting in network activity, etc.
 const std::vector<std::string> RPC_COMMANDS_NOT_SAFE_FOR_FUZZING{
     "createauxblock",  // BTCQ: builds templates and caches them
-    "getgenerate",     // BTCQ: built-in miner
-    "setgenerate",     // BTCQ: starts mining threads
     "submitauxblock",  // BTCQ: may connect a block
     "addconnection",  // avoid DNS lookups
     "addnode",        // avoid DNS lookups

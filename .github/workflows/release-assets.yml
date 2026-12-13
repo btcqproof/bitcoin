@@ -1,0 +1,63 @@
+# Copyright (c) 2026 The BTCQ developers
+# Distributed under the MIT software license, see the accompanying
+# file COPYING or http://www.opensource.org/licenses/mit-license.php.
+
+# Attaches release files built on the project's build server (Windows, Linux and the
+# signed SHA256SUMS) to the GitHub release of a tag.
+#
+# Push a tag named assets-<release tag>, e.g. assets-testnet-20261213. The workflow
+# downloads SHA256SUMS, SHA256SUMS.asc and every file SHA256SUMS lists from
+# https://testnet.btcquantumproof.com/release/<release tag>/, checks the signature
+# against contrib/btcq/release-key.asc and every checksum, and only then attaches
+# the files to the release <release tag>.
+
+name: Release assets
+on:
+  push:
+    tags: ['assets-*']
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            contrib/btcq/release-key.asc
+            doc/btcq/release-notes
+          sparse-checkout-cone-mode: false
+
+      - name: Download and verify
+        id: dl
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME#assets-}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          BASE="https://testnet.btcquantumproof.com/release/$TAG"
+          mkdir out && cd out
+          curl -fsSLO "$BASE/SHA256SUMS"
+          curl -fsSLO "$BASE/SHA256SUMS.asc"
+          export GNUPGHOME="$(mktemp -d)"
+          gpg --batch --import ../contrib/btcq/release-key.asc
+          gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS | grep -q 'VALIDSIG 3AA4F08FFBCAFF6B2935E60B6DDAA196128AE3E7'
+          awk '{print $2}' SHA256SUMS | while read -r f; do
+            case "$f" in */*|..*) echo "bad name $f"; exit 1;; esac
+            curl -fsSLO "$BASE/$f"
+          done
+          sha256sum -c SHA256SUMS
+          cp ../contrib/btcq/release-key.asc btcq-release-key.asc
+          NOTES="../doc/btcq/release-notes/$TAG.md"
+          if [ -f "$NOTES" ]; then cp "$NOTES" ../notes.md; else echo "BTCQ $TAG" > ../notes.md; fi
+          ls -la
+
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.dl.outputs.tag }}
+          name: ${{ steps.dl.outputs.tag }}
+          body_path: notes.md
+          prerelease: ${{ startsWith(steps.dl.outputs.tag, 'testnet-') }}
+          files: out/*

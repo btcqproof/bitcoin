@@ -13,10 +13,9 @@
 # A tag run also attaches the files to a GitHub release for that tag.
 
 name: macOS release
+# Automatic runs on tags are off (GitHub Actions builds are not used for now); run by hand only.
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*', 'testnet-*']
 
 permissions:
   contents: write

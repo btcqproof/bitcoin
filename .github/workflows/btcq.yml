@@ -6,11 +6,9 @@
 # Bitcoin Core's own workflow is kept, not run, in contrib/btcq/upstream-ci/ci.yml.
 
 name: BTCQ CI
+# Automatic runs are off (GitHub Actions builds are not used for now); run by hand only.
 on:
-  pull_request:
-  push:
-    branches: ['**']
-    tags-ignore: ['**']
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

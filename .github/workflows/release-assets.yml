@@ -12,9 +12,9 @@
 # the files to the release <release tag>.
 
 name: Release assets
+# Automatic runs are off (GitHub Actions is not used for now).
 on:
-  push:
-    tags: ['assets-*']
+  workflow_dispatch:
 
 permissions:
   contents: write

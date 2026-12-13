@@ -32,8 +32,9 @@ target = anchor_target * 2^((time_since_anchor_parent - 600 * (blocks_since_anch
 - **Genesis time = launch time.** ASERT measures the schedule from the genesis timestamp, so
   the mainnet genesis block carries the launch time. A genesis block dated weeks before the
   first mined block would put the chain weeks behind schedule and drop the difficulty to the
-  minimum. Blocks may be at most 2 hours in the future, so none can be mined more than 2 hours
-  before the launch time.
+  minimum. Nodes also accept no block after the genesis block until their clock reaches the
+  genesis time, so mining starts exactly at the launch time; the usual 2-hour allowance for
+  future timestamps does not let anyone start early.
 - **Late-block easing** (`consensus.asert_late_step`, mainnet only, 1 hour): plain ASERT
   only lowers the difficulty when a block is found. If a large miner leaves suddenly, the
   remaining miners could wait days for the next block. With easing, a block whose own

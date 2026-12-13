@@ -106,6 +106,7 @@ BASE_SCRIPTS = [
     'feature_taproot.py',
     'feature_p2mldsa.py',
     'feature_p2qsh.py',
+    'feature_btcq_launch_time.py',
     'wallet_p2qsh.py',
     'wallet_p2mldsa.py',
     'feature_maxreorgdepth.py',

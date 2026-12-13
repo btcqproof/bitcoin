@@ -4162,6 +4162,15 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
         return state.Invalid(BlockValidationResult::BLOCK_TIME_FUTURE, "time-too-new", "block timestamp too far in the future");
     }
 
+    // BTCQ: the chain starts at the genesis time (the announced launch time). Until the
+    // node's clock reaches it, no block after the genesis block is accepted, even though
+    // MAX_FUTURE_BLOCK_TIME would otherwise allow block 1 up to 2 hours early. Like the
+    // check above this depends on the local clock, so the block is not marked as
+    // permanently invalid and is accepted once the launch time has passed.
+    if (NodeClock::now() < NodeClock::time_point{std::chrono::seconds{chainman.GetParams().GenesisBlock().nTime}}) {
+        return state.Invalid(BlockValidationResult::BLOCK_TIME_FUTURE, "time-before-launch", "block received before the chain's launch time");
+    }
+
     // Reject blocks with outdated version
     if ((block.nVersion < 2 && DeploymentActiveAfter(pindexPrev, chainman, Consensus::DEPLOYMENT_HEIGHTINCB)) ||
         (block.nVersion < 3 && DeploymentActiveAfter(pindexPrev, chainman, Consensus::DEPLOYMENT_DERSIG)) ||

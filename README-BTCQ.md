@@ -38,8 +38,10 @@ Genesis message (the title of The Block's report of 8 December 2026):
 | nNonce | `3752311477` |
 | nBits | `0x1d00ffff` |
 
-ASERT measures the block schedule from the genesis time, and blocks may be at most 2 hours
-in the future, so no block can be mined before 14:00 UTC on 20 December 2026. Block 1 starts at
+ASERT measures the block schedule from the genesis time. Nodes accept no block after the
+genesis block until their clock reaches the genesis time, so mining starts at 16:00 UTC on
+20 December 2026 (the usual 2-hour allowance for future timestamps does not let anyone start
+early). Block 1 starts at
 a difficulty of about 1.4 million (about 10 TH/s); see
 [doc/btcq/chain-security.md](doc/btcq/chain-security.md).
 

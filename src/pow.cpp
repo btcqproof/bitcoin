@@ -327,9 +327,10 @@ bool CheckAuxPow(const CAuxPow& auxpow, const uint256& aux_block_hash, int32_t c
             error = "auxpow-header-not-before-root";
             return false;
         }
-    } else if (pc - script.begin() > 20) {
-        // Without the header, the root must start in the first 20 bytes (legacy format).
-        error = "auxpow-root-too-late";
+    } else {
+        // BTCQ: the legacy format without the header is not accepted. Requiring the header lets
+        // CheckBlock refuse any BTCQ block whose coinbase could serve as an AuxPoW parent.
+        error = "auxpow-missing-header";
         return false;
     }
     pc += root_bytes.size();

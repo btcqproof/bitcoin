@@ -35,8 +35,8 @@ part of it. Bit 8 is set before the parent commits to the hash.
 
 The parent coinbase's scriptSig must contain `fa be 6d 6d` ("\xfa\xbemm"), immediately
 followed by the merged-mining root (byte-reversed), the tree size (`2^h`, 4 bytes little
-endian) and a nonce (4 bytes). Without the `fabemm` marker, the root must start within the
-first 20 bytes. `nChainIndex` must equal Namecoin's pseudo-random slot for the nonce and
+endian) and a nonce (4 bytes). The marker is required: Namecoin's legacy format without it
+is not accepted. `nChainIndex` must equal Namecoin's pseudo-random slot for the nonce and
 the chain ID, so that one parent block can merge-mine several chains.
 
 | Parameter | Value |
@@ -75,6 +75,10 @@ submitauxblock <hash> <auxpow hex>
   (see [chain-security.md](chain-security.md)).
 - A parent block is not checked against its own chain's rules: only its header hash and the
   commitment matter, as in Namecoin.
+- A BTCQ block can never be a parent: the coinbase scriptSig of a BTCQ block must not contain
+  the `fabemm` marker (`bad-cb-auxpow-commitment`). Otherwise one solved header could make two
+  blocks valid, a merge-mined block and its own child. Namecoin refuses such parents by their
+  chain ID; BTCQ headers carry no chain ID, so the rule is on the coinbase.
 
 ## Trying it
 

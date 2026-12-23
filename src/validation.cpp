@@ -4007,6 +4007,16 @@ bool CheckBlock(const CBlock& block, BlockValidationState& state, const Consensu
         if (block.vtx[i]->IsCoinBase())
             return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-cb-multiple", "more than one coinbase");
 
+    // BTCQ: a BTCQ block must not commit to a merged-mining root, so that it can never be the AuxPoW
+    // parent of another BTCQ block (one proof of work would otherwise make two blocks valid, such as a
+    // merge-mined block and its own child). AuxPoW proofs must carry the merged-mining header (see
+    // CheckAuxPow), so a coinbase without it commits to nothing. No block before this rule broke it.
+    {
+        const CScript& cb_script{block.vtx[0]->vin[0].scriptSig};
+        if (std::search(cb_script.begin(), cb_script.end(), std::begin(MERGED_MINING_HEADER), std::end(MERGED_MINING_HEADER)) != cb_script.end())
+            return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-cb-auxpow-commitment", "coinbase commits to a merged-mining root");
+    }
+
     // Check transactions
     // Must check for duplicate inputs (see CVE-2018-17144)
     for (const auto& tx : block.vtx) {

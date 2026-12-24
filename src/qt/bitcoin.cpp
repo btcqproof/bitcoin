@@ -219,11 +219,11 @@ void BitcoinApplication::setupPlatformStyle()
         platformStyle = PlatformStyle::instantiate("other");
     assert(platformStyle);
 
-    // BTCQ: brand accent for selections and links, the green of btcquantumproof.com
+    // BTCQ: brand accent for selections and links, the orange of btcquantumproof.com
     QPalette palette = QApplication::palette();
-    palette.setColor(QPalette::Highlight, QColor(0x00, 0x8a, 0x50));
+    palette.setColor(QPalette::Highlight, QColor(0xb3, 0x54, 0x00));
     palette.setColor(QPalette::HighlightedText, Qt::white);
-    palette.setColor(QPalette::Link, QColor(0x00, 0x8a, 0x50));
+    palette.setColor(QPalette::Link, QColor(0xb3, 0x54, 0x00));
     QApplication::setPalette(palette);
 }
 

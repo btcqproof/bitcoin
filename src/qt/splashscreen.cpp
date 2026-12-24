@@ -58,16 +58,16 @@ SplashScreen::SplashScreen(const NetworkStyle* networkStyle)
     pixPaint.setRenderHint(QPainter::Antialiasing);
     pixPaint.setRenderHint(QPainter::SmoothPixmapTransform);
 
-    // BTCQ: the dark green of btcquantumproof.com, lighter behind the logo
+    // BTCQ: the navy of btcquantumproof.com, lighter behind the logo
     QRadialGradient gradient(QPoint(110, 150), splashSize.width()/devicePixelRatio);
-    gradient.setColorAt(0, QColor(0x0b, 0x3d, 0x24));
-    gradient.setColorAt(0.55, QColor(0x04, 0x21, 0x0f));
-    gradient.setColorAt(1, QColor(0x02, 0x12, 0x08));
+    gradient.setColorAt(0, QColor(0x1a, 0x2a, 0x3a));
+    gradient.setColorAt(0.55, QColor(0x0b, 0x15, 0x20));
+    gradient.setColorAt(1, QColor(0x06, 0x0d, 0x14));
     QRect rGradient(QPoint(0,0), splashSize);
     pixPaint.fillRect(rGradient, gradient);
 
-    // a thin brand-green line along the bottom
-    pixPaint.fillRect(QRect(0, 320 - 4, 480, 4), QColor(0x19, 0xc7, 0x79));
+    // a thin brand-orange line along the bottom
+    pixPaint.fillRect(QRect(0, 320 - 4, 480, 4), QColor(0xfd, 0x7d, 0x01));
 
     // draw the BTCQ logo, expected size of PNG: 1024x1024
     QRect rectIcon(QPoint(26, 66), QSize(170, 170));
@@ -95,9 +95,9 @@ SplashScreen::SplashScreen(const NetworkStyle* networkStyle)
 
     // BTCQ: tagline under the title
     pixPaint.setFont(QFont(font, 11*fontFactor));
-    pixPaint.setPen(QColor(0x19, 0xc7, 0x79));
+    pixPaint.setPen(QColor(0xfd, 0x7d, 0x01));
     pixPaint.drawText(pixmap.width()/devicePixelRatio-titleTextWidth-paddingRight+2, paddingTop+25, QString("Bitcoin Quantum Proof"));
-    pixPaint.setPen(QColor(0xa9, 0xd9, 0xbf));
+    pixPaint.setPen(QColor(0xb8, 0xc2, 0xcc));
 
     pixPaint.setFont(QFont(font, 15*fontFactor));
 
@@ -180,7 +180,7 @@ static void InitMessage(SplashScreen *splash, const std::string &message)
         Qt::QueuedConnection,
         Q_ARG(QString, QString::fromStdString(message)),
         Q_ARG(int, Qt::AlignBottom|Qt::AlignHCenter),
-        Q_ARG(QColor, QColor(0xa9, 0xd9, 0xbf)));
+        Q_ARG(QColor, QColor(0xb8, 0xc2, 0xcc)));
     assert(invoked);
 }
 

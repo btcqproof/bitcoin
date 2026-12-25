@@ -18,12 +18,13 @@ class UacommentTest(BitcoinTestFramework):
 
     def run_test(self):
         self.log.info("test multiple -uacomment")
-        test_uacomment = self.nodes[0].getnetworkinfo()["subversion"][-12:-1]
-        assert_equal(test_uacomment, "(testnode0)")
+        # BTCQ: the first comment is always the release tag (BTCQ_RELEASE, "dev" in untagged builds)
+        test_uacomment = self.nodes[0].getnetworkinfo()["subversion"].split("(", 1)[1][:-2]
+        assert_equal(test_uacomment.split("; ", 1)[1], "testnode0")
 
         self.restart_node(0, ["-uacomment=foo"])
-        foo_uacomment = self.nodes[0].getnetworkinfo()["subversion"][-17:-1]
-        assert_equal(foo_uacomment, "(testnode0; foo)")
+        foo_uacomment = self.nodes[0].getnetworkinfo()["subversion"].split("(", 1)[1][:-2]
+        assert_equal(foo_uacomment.split("; ", 1)[1], "testnode0; foo")
 
         self.log.info("test -uacomment max length")
         self.stop_node(0)

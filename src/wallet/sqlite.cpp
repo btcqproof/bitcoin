@@ -286,6 +286,10 @@ void SQLiteDatabase::Open(int additional_flags)
         throw std::runtime_error("SQLiteDatabase: Database opened in readonly mode but read-write permissions are needed");
     }
 
+    // BTCQ: overwrite deleted records with zeros, so that a key record the wallet rewrites (for
+    // example the public key of an ML-DSA descriptor secret) does not stay in the file.
+    SetPragma(m_db, "secure_delete", "true", "Failed to enable secure_delete");
+
     // Acquire an exclusive lock on the database
     // First change the locking mode to exclusive
     SetPragma(m_db, "locking_mode", "exclusive", "Unable to change database locking mode to exclusive");

@@ -665,6 +665,15 @@ void CNode::CopyStats(CNodeStats& stats)
 }
 #undef X
 
+unsigned int MaxMessageLength(std::string_view msg_type)
+{
+    if (msg_type == NetMsgType::BLOCK || msg_type == NetMsgType::BLOCKTXN || msg_type == NetMsgType::CMPCTBLOCK ||
+        msg_type == NetMsgType::TX || msg_type == NetMsgType::HEADERS) {
+        return MAX_PROTOCOL_MESSAGE_LENGTH;
+    }
+    return MAX_SMALL_MESSAGE_LENGTH;
+}
+
 bool CNode::ReceiveMsgBytes(std::span<const uint8_t> msg_bytes, bool& complete)
 {
     complete = false;
@@ -688,6 +697,12 @@ bool CNode::ReceiveMsgBytes(std::span<const uint8_t> msg_bytes, bool& complete)
                 // store the size of the corrupt message
                 mapRecvBytesPerMsgType.at(NET_MESSAGE_TYPE_OTHER) += msg.m_raw_message_size;
                 continue;
+            }
+
+            // BTCQ: v2 transport learns the message type only after decryption.
+            if (msg.m_message_size > MaxMessageLength(msg.m_type)) {
+                LogDebug(BCLog::NET, "Oversized %s message (%u bytes), peer=%d\n", SanitizeString(msg.m_type), msg.m_message_size, GetId());
+                return false;
             }
 
             // Store received bytes per message type.
@@ -768,7 +783,7 @@ int V1Transport::readHeader(std::span<const uint8_t> msg_bytes)
     // reject messages larger than MAX_SIZE or MAX_PROTOCOL_MESSAGE_LENGTH
     // NOTE: failing to perform this check previously allowed a malicious peer to make us allocate 32MiB of memory per
     // connection. See https://bitcoincore.org/en/2024/07/03/disclose_receive_buffer_oom.
-    if (hdr.nMessageSize > MAX_SIZE || hdr.nMessageSize > MAX_PROTOCOL_MESSAGE_LENGTH) {
+    if (hdr.nMessageSize > MAX_SIZE || hdr.nMessageSize > MaxMessageLength(hdr.GetMessageType())) {
         LogDebug(BCLog::NET, "Header error: Size too large (%s, %u bytes), peer=%d\n", SanitizeString(hdr.GetMessageType()), hdr.nMessageSize, m_node_id);
         return -1;
     }

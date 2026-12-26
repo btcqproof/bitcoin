@@ -11,6 +11,8 @@ from test_framework.messages import (
 )
 from test_framework.script import (
     CScript,
+    OP_2,
+    OP_3,
     OP_RETURN,
     OP_TRUE,
 )
@@ -49,7 +51,10 @@ class DustRelayFeeTest(BitcoinTestFramework):
             dust_threshold = 0
         else:
             tx_size = len(CTxOut(nValue=0, scriptPubKey=output_script).serialize())
-            tx_size += 67 if output_script.IsWitnessProgram() else 148
+            if output_script.IsWitnessProgram() and output_script[0] in (OP_2, OP_3):
+                tx_size += 41 + 5268 // 4  # BTCQ: P2MLDSA/P2QSH, spent with an ML-DSA-65 signature and key
+            else:
+                tx_size += 67 if output_script.IsWitnessProgram() else 148
             dust_threshold = int(get_fee(tx_size, dust_relay_fee) * COIN)
         self.log.info(f"-> Test {type_desc} output (size {len(output_script)}, limit {dust_threshold})")
 

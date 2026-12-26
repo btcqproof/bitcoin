@@ -408,6 +408,12 @@ public:
     [[nodiscard]] bool GetDescriptorString(std::string& out, bool priv) const;
 
     void UpgradeDescriptorCache();
+
+    /** BTCQ: rewrite the encrypted key of an mldsa() descriptor, stored by earlier versions under
+     * its real public key, under its record public key (MLDSAKeyRecordPubKey). Needs the wallet unlocked. */
+    bool UpgradeMLDSAKeyRecord();
+    //! BTCQ: the public key a key's encrypted record is stored under.
+    CPubKey RecordPubKey(const CKey& key) const EXCLUSIVE_LOCKS_REQUIRED(cs_desc_man);
 };
 
 /** struct containing information needed for migrating legacy wallets to descriptor wallets */

@@ -106,7 +106,15 @@ public:
 
 [[nodiscard]] bool EncryptSecret(const CKeyingMaterial& vMasterKey, const CKeyingMaterial &vchPlaintext, const uint256& nIV, std::vector<unsigned char> &vchCiphertext);
 [[nodiscard]] bool DecryptSecret(const CKeyingMaterial& master_key, std::span<const unsigned char> ciphertext, const uint256& iv, CKeyingMaterial& plaintext);
-[[nodiscard]] bool DecryptKey(const CKeyingMaterial& master_key, std::span<const unsigned char> crypted_secret, const CPubKey& pub_key, CKey& key);
+[[nodiscard]] /**
+ * BTCQ: the secp256k1 key of an mldsa() descriptor is the secret all its ML-DSA-65 keys are
+ * derived from, so its public key must never be written down: a quantum computer could recover
+ * the secret from it. An encrypted wallet stores that key's ciphertext under this public key
+ * instead, the public key of TaggedHash("BTCQ/MLDSAKeyRecord", secret), which reveals nothing
+ * about the secret. DecryptKey accepts either form.
+ */
+CPubKey MLDSAKeyRecordPubKey(const CKey& key);
+bool DecryptKey(const CKeyingMaterial& master_key, std::span<const unsigned char> crypted_secret, const CPubKey& pub_key, CKey& key);
 } // namespace wallet
 
 #endif // BITCOIN_WALLET_CRYPTER_H

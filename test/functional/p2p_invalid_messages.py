@@ -13,6 +13,7 @@ from test_framework.messages import (
     MAX_HEADERS_RESULTS,
     MAX_INV_SIZE,
     MAX_PROTOCOL_MESSAGE_LENGTH,
+    MAX_SMALL_MESSAGE_LENGTH,
     MSG_TX,
     from_hex,
     msg_getdata,
@@ -32,6 +33,8 @@ from test_framework.util import (
 )
 
 VALID_DATA_LIMIT = MAX_PROTOCOL_MESSAGE_LENGTH - 5  # Account for the 5-byte length prefix
+# BTCQ: messages other than blocks, transactions and headers are limited to 4 MB
+VALID_SMALL_DATA_LIMIT = MAX_SMALL_MESSAGE_LENGTH - 5
 
 
 class msg_unrecognized:
@@ -66,6 +69,7 @@ class InvalidMessagesTest(BitcoinTestFramework):
         self.test_magic_bytes()
         self.test_checksum()
         self.test_size()
+        self.test_small_message_size()
         self.test_msgtype()
         self.test_addrv2_empty()
         self.test_addrv2_no_addresses()
@@ -151,6 +155,21 @@ class InvalidMessagesTest(BitcoinTestFramework):
             msg = conn.build_message(msg)
             conn.send_raw_message(msg)
             conn.wait_for_disconnect(timeout=1)
+        self.nodes[0].disconnect_p2ps()
+
+    def test_small_message_size(self):
+        self.log.info("BTCQ: a message other than block, blocktxn, cmpctblock, tx or headers is limited to 4 MB")
+        conn = self.nodes[0].add_p2p_connection(P2PDataStore())
+        # A known message type (v2 transport drops unknown types before their size is checked).
+        msg = msg_unrecognized(str_data="e" * (VALID_SMALL_DATA_LIMIT + 1))
+        msg.msgtype = b'ping'
+        error_msg = (
+            ['Oversized ping message (4000001 bytes)'] if self.options.v2transport
+            else ['Header error: Size too large (ping, 4000001 bytes)']
+        )
+        with self.nodes[0].assert_debug_log(error_msg):
+            conn.send_raw_message(conn.build_message(msg))
+            conn.wait_for_disconnect(timeout=10)
         self.nodes[0].disconnect_p2ps()
 
     def test_msgtype(self):
@@ -330,8 +349,8 @@ class InvalidMessagesTest(BitcoinTestFramework):
         # the large messages
         conn = self.nodes[0].add_p2p_connection(P2PDataStore(), supports_v2_p2p=False)
         conn2 = self.nodes[0].add_p2p_connection(P2PDataStore(), supports_v2_p2p=False)
-        msg_at_size = msg_unrecognized(str_data="b" * VALID_DATA_LIMIT)
-        assert_equal(len(msg_at_size.serialize()), MAX_PROTOCOL_MESSAGE_LENGTH)
+        msg_at_size = msg_unrecognized(str_data="b" * VALID_SMALL_DATA_LIMIT)
+        assert_equal(len(msg_at_size.serialize()), MAX_SMALL_MESSAGE_LENGTH)
 
         self.log.info("(a) Send 80 messages, each of maximum valid data size (4MB)")
         for _ in range(80):

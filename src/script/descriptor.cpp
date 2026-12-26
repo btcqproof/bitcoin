@@ -1295,6 +1295,7 @@ public:
     }
 
     std::optional<OutputType> GetOutputType() const override { return OutputType::MLDSA; }
+    std::optional<CKeyID> GetMLDSAKeyID() const override { return m_key_id; }
     std::optional<int64_t> ScriptSize() const override { return 1 + 1 + 32; }
     std::optional<int64_t> MaxSatisfactionWeight(bool) const override
     {

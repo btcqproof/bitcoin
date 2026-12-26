@@ -638,6 +638,12 @@ bool CWallet::Unlock(const SecureString& strWalletPassphrase)
             if (Unlock(plain_master_key)) {
                 // Now that we've unlocked, upgrade the descriptor cache
                 UpgradeDescriptorCache();
+                // BTCQ: and remove the public key of each ML-DSA descriptor secret from the file
+                for (ScriptPubKeyMan* spkm : GetAllScriptPubKeyMans()) {
+                    if (auto desc_spkm{dynamic_cast<DescriptorScriptPubKeyMan*>(spkm)}; desc_spkm && !desc_spkm->UpgradeMLDSAKeyRecord()) {
+                        LogWarning("Wallet %s: could not rewrite an ML-DSA descriptor key record", LogName());
+                    }
+                }
                 return true;
             }
         }

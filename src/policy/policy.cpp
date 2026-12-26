@@ -11,6 +11,7 @@
 #include <consensus/amount.h>
 #include <consensus/consensus.h>
 #include <consensus/validation.h>
+#include <crypto/mldsa65.h>
 #include <policy/feerate.h>
 #include <primitives/transaction.h>
 #include <script/interpreter.h>
@@ -53,6 +54,14 @@ CAmount GetDustThreshold(const CTxOut& txout, const CFeeRate& dustRelayFeeIn)
     // kept to not further reduce the dust level.
     // See discussion in https://github.com/bitcoin/bitcoin/pull/22779 for details.
     if (txout.scriptPubKey.IsWitnessProgram(witnessversion, witnessprogram)) {
+        if (witnessversion == 2 || witnessversion == 3) {
+            // BTCQ: P2MLDSA (v2) and P2QSH (v3) outputs are spent with at least one ML-DSA-65
+            // signature and public key: a witness of 1 + 3 + 3,309 + 3 + 1,952 = 5,268 bytes,
+            // so 1,358 vbytes for the input and 4,203 satoshis at the default dust relay fee.
+            static constexpr uint64_t MLDSA_WITNESS_SIZE{1 + 3 + mldsa65::SIGNATURE_SIZE + 3 + mldsa65::PUBKEY_SIZE};
+            nSize += (32 + 4 + 1 + (MLDSA_WITNESS_SIZE / WITNESS_SCALE_FACTOR) + 4);
+            return dustRelayFeeIn.GetFee(nSize);
+        }
         // sum the sizes of the parts of a transaction input
         // with 75% segwit discount applied to the script size.
         nSize += (32 + 4 + 1 + (107 / WITNESS_SCALE_FACTOR) + 4);

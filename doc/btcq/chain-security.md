@@ -72,13 +72,18 @@ Tests: `pow_tests/asert_calculation`, `pow_tests/asert_chain`.
 
 ## 2. Reorganization limit: done
 
-`-maxreorgdepth=<n>` (default **100** blocks, about 17 hours; **0** on regtest). Once a node
-has finished its initial sync, it refuses to switch to a chain that would undo more than
-`n` blocks of its active chain. The other branch is marked invalid and logged:
+`-maxreorgdepth=<n>` is **off by default** (`0` = no limit). An operator who sets it, for
+example `-maxreorgdepth=100` (about 17 hours of blocks), makes the node refuse, once it has
+finished its initial sync, to switch to a chain that would undo more than `n` blocks of its
+active chain. The other branch is marked invalid and logged:
 
 ```
 Refusing a reorganization of N blocks (more than -maxreorgdepth=100) to <hash>
 ```
+
+It is off by default because a limit every node applies would let a long network split
+leave the network divided for good (see the risk below). Exchanges and other services that
+accept large deposits can turn it on for their own nodes.
 
 - This is a local node rule, not a block validity rule: it does not change which blocks are
   valid, only which chain a running node will follow.
@@ -88,7 +93,7 @@ Refusing a reorganization of N blocks (more than -maxreorgdepth=100) to <hash>
 - It does not protect a node that is offline or syncing from scratch: during initial sync
   the most-work chain always wins.
 - Services that accept BTCQ (exchanges) should wait for more confirmations than usual while
-  the hash rate is small, and never fewer than this limit for large amounts.
+  the hash rate is small, and, if they set a limit, never fewer than that limit for large amounts.
 
 Test: `test/functional/feature_maxreorgdepth.py`.
 

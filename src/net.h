@@ -65,6 +65,13 @@ inline constexpr auto EXTRA_BLOCK_RELAY_ONLY_PEER_INTERVAL = 5min;
 /** Maximum length of incoming protocol messages (no message over 4 MB is currently acceptable). */
 inline constexpr unsigned int MAX_PROTOCOL_MESSAGE_LENGTH = 16 * 1000 * 1000;
 static_assert(MAX_PROTOCOL_MESSAGE_LENGTH >= MAX_BLOCK_SERIALIZED_SIZE, "a block must fit in one message");
+/** BTCQ: maximum length of any other message (Bitcoin Core's limit before BTCQ raised it for 16 MB blocks). */
+inline constexpr unsigned int MAX_SMALL_MESSAGE_LENGTH = 4 * 1000 * 1000;
+/** BTCQ: the largest message of this type a peer may send. Only messages that carry a block,
+ * a transaction or headers (each header may carry an AuxPoW of up to 7,500 bytes) can need the
+ * full MAX_PROTOCOL_MESSAGE_LENGTH; every other message type is held to 4 MB, so a peer cannot
+ * make a node buffer 16 MB per connection with, for example, an oversized addr or inv. */
+unsigned int MaxMessageLength(std::string_view msg_type);
 /** Maximum length of the user agent string in `version` message */
 inline constexpr unsigned int MAX_SUBVERSION_LENGTH = 256;
 /** Maximum number of automatic outgoing nodes over which we'll relay everything (blocks, tx, addrs, etc) */

@@ -1856,9 +1856,10 @@ bool GenericTransactionSignatureChecker<T>::VerifyMLDSASignature(std::span<const
 template <class T>
 bool GenericTransactionSignatureChecker<T>::CheckMLDSASignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror) const
 {
-    // The caller (VerifyWitnessProgram or EvalChecksigQScript) has checked the public key size.
-    assert(pubkey.size() == mldsa65::PUBKEY_SIZE);
-    assert(sigversion == SigVersion::MLDSA || sigversion == SigVersion::QSCRIPT);
+    // The callers (VerifyWitnessProgram, EvalChecksigQScript) check the public key size first; a
+    // script error here instead of an assert keeps a future caller's mistake from stopping the node.
+    if (pubkey.size() != mldsa65::PUBKEY_SIZE) return set_error(serror, SCRIPT_ERR_MLDSA_PUBKEY_SIZE);
+    if (sigversion != SigVersion::MLDSA && sigversion != SigVersion::QSCRIPT) return set_error(serror, SCRIPT_ERR_UNKNOWN_ERROR);
     // A signature is 3,309 bytes (ML-DSA-65), optionally followed by one sighash type byte (as in BIP341).
     if (sig.size() != mldsa65::SIGNATURE_SIZE && sig.size() != mldsa65::SIGNATURE_SIZE + 1) {
         return set_error(serror, SCRIPT_ERR_MLDSA_SIG_SIZE);

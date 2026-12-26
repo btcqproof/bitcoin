@@ -7,6 +7,8 @@
 #include <common/system.h>
 #include <crypto/aes.h>
 #include <crypto/sha512.h>
+#include <hash.h>
+#include <support/cleanse.h>
 
 #include <type_traits>
 #include <vector>
@@ -129,6 +131,21 @@ bool DecryptSecret(const CKeyingMaterial& master_key, const std::span<const unsi
     return key_crypter.Decrypt(ciphertext, plaintext);
 }
 
+CPubKey MLDSAKeyRecordPubKey(const CKey& key)
+{
+    HashWriter hw{TaggedHash("BTCQ/MLDSAKeyRecord")};
+    hw.write(std::span<const std::byte>{key.begin(), key.end()});
+    uint256 hash = hw.GetSHA256();
+    CKey record_key;
+    while (true) {
+        record_key.Set(hash.begin(), hash.end(), /*fCompressedIn=*/true);
+        if (record_key.IsValid()) break;
+        hash = (HashWriter{TaggedHash("BTCQ/MLDSAKeyRecord")} << hash).GetSHA256(); // probability below 2^-127
+    }
+    memory_cleanse(hash.data(), hash.size());
+    return record_key.GetPubKey();
+}
+
 bool DecryptKey(const CKeyingMaterial& master_key, const std::span<const unsigned char> crypted_secret, const CPubKey& pub_key, CKey& key)
 {
     CKeyingMaterial secret;
@@ -141,6 +158,8 @@ bool DecryptKey(const CKeyingMaterial& master_key, const std::span<const unsigne
     }
 
     key.Set(secret.begin(), secret.end(), pub_key.IsCompressed());
-    return key.VerifyPubKey(pub_key);
+    if (key.VerifyPubKey(pub_key)) return true;
+    // BTCQ: the key of an mldsa() descriptor is stored under its record public key.
+    return key.IsValid() && key.IsCompressed() && MLDSAKeyRecordPubKey(key) == pub_key;
 }
 } // namespace wallet

@@ -89,6 +89,13 @@ A payment with 1 input and 2 outputs weighs 5,818 WU (1,455 vbytes), about 10 ti
 payment. With Bitcoin's 4,000,000 WU limit a block would hold only about 690 of them, about
 1 transaction per second.
 
+### Dust
+
+An output is dust when spending it would cost more than it is worth at the dust relay fee
+(3 sat/vbyte). A P2MLDSA or P2QSH output (witness v2, v3) is spent with at least one ML-DSA-65
+signature and public key, an input of 43 + 41 + 5,268 / 4 = 1,401 vbytes, so outputs below
+**4,203 satoshis** are not relayed (`GetDustThreshold`). Wallets do not create change below it.
+
 ### Block limits
 
 BTCQ raises the block limits 4 times (`src/consensus/consensus.h`):
@@ -158,6 +165,28 @@ derived (`walletdescriptormldsacache` records), so it lists and recognises its a
 without the secret, even when it is locked. A watch-only wallet cannot import a ranged public
 `mldsa()` descriptor: it would have no way to derive the addresses.
 
+### Encrypted wallets
+
+Bitcoin Core stores each encrypted key under its public key (the key of the database record,
+and the IV of the encryption). For the secret of an `mldsa()` descriptor that public key would
+be enough for a quantum computer to recover the secret, and with it every ML-DSA key of the
+wallet, from a copy of an encrypted wallet file. BTCQ stores that encrypted secret under a
+record public key instead:
+
+```
+record_key = TaggedHash("BTCQ/MLDSAKeyRecord", secret)    (as a secp256k1 private key)
+```
+
+and `DecryptKey` accepts a key whose public key, or whose record public key, matches. The
+record public key reveals nothing about the secret. A wallet encrypted by an earlier BTCQ
+release is rewritten this way the first time it is unlocked (logged as "removed the public key
+of the ML-DSA descriptor secret from the wallet file"); the wallet database overwrites deleted
+records (`PRAGMA secure_delete`). Backups made before that still contain the public key: replace
+them. An earlier release can still open an upgraded wallet and show its balance, but cannot
+unlock it. An unencrypted wallet holds the secret itself, so this does not apply to it.
+
+Test: `test/functional/wallet_mldsa_keyrecord.py`.
+
 ### New wallets
 
 Where `pq_only_outputs` holds (every network but regtest), a new wallet gets **only** two
@@ -214,6 +243,7 @@ signature. Fee estimation counts the largest witness items, 5,268 bytes (a 3,310
 | `test_bitcoin --run_test=p2mldsa_tests` | pass |
 | `test/functional/feature_p2mldsa.py` | pass: mines to P2MLDSA, spends with an ML-DSA signature made by dilithium-py, rejects 8 kinds of bad witness. A real spend with 1 input, 1 P2MLDSA output and 1 OP_RETURN output is 5,706 WU (1,427 vbytes). |
 | `test/functional/wallet_p2mldsa.py` | pass: addresses, a wallet spend (5,818 WU, 1,455 vbytes, with the fee exactly as estimated), restart, encryption, PSBT, restore from a descriptor backup, and the `-test=pqonly` rules. |
+| `test/functional/wallet_mldsa_keyrecord.py` | pass: no `mldsa()` secret or its public key in an encrypted wallet file (new, `encryptwallet`, imported key); reload, unlock and spend. |
 | `script_tests`, `transaction_tests` | pass |
 
 The whole unit test suite (`ctest`) and functional test suite (`test_runner.py`) pass.

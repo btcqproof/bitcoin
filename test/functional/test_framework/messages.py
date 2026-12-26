@@ -50,6 +50,7 @@ MAX_SEQUENCE_NONFINAL = 0xfffffffe  # Sequence number that is csv-opt-out (BIP 6
 SEQUENCE_FINAL = 0xffffffff  # Sequence number that disables nLockTime if set for every input of a tx
 
 MAX_PROTOCOL_MESSAGE_LENGTH = 16000000  # Maximum length of incoming protocol messages
+MAX_SMALL_MESSAGE_LENGTH = 4000000  # BTCQ: maximum length of messages other than block, blocktxn, cmpctblock, tx, headers
 MAX_HEADERS_RESULTS = 2000  # Number of headers sent in one getheaders result
 MAX_INV_SIZE = 50000  # Maximum number of entries in an 'inv' protocol message
 

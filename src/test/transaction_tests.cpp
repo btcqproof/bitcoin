@@ -1001,8 +1001,19 @@ BOOST_AUTO_TEST_CASE(test_IsStandard)
     t.vout[0].nValue = 329;
     CheckIsNotStandard(t, "dust");
 
+    // BTCQ: P2MLDSA (v2) and P2QSH (v3) outputs are spent with an ML-DSA-65 signature and public
+    // key: (43 + 41 + 5,268 / 4) vbytes * 3 sat/vbyte = 4,203 satoshis for a 32-byte program.
+    for (int op : {OP_2, OP_3}) {
+        t.vout[0].scriptPubKey = CScript() << (opcodetype)op << std::vector<unsigned char>(32, 0);
+        t.vout[0].nValue = 4203;
+        CheckIsStandard(t);
+        t.vout[0].nValue = 4202;
+        CheckIsNotStandard(t, "dust");
+    }
+
     // Check future Witness Program versions dust threshold (non-32-byte pushes are undefined for version 1)
     for (int op = OP_1; op <= OP_16; op += 1) {
+        if (op == OP_2 || op == OP_3) continue; // BTCQ: above
         t.vout[0].scriptPubKey = CScript() << (opcodetype)op << std::vector<unsigned char>(2, 0);
         t.vout[0].nValue = 240;
         CheckIsStandard(t);

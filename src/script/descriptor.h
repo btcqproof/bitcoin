@@ -188,6 +188,9 @@ struct Descriptor {
     /** @return The OutputType of the scriptPubKey(s) produced by this descriptor. Or nullopt if indeterminate (multiple or none) */
     virtual std::optional<OutputType> GetOutputType() const = 0;
 
+    /** BTCQ: the key ID of an mldsa(KEY/...) descriptor's secret; nullopt for every other descriptor. */
+    virtual std::optional<CKeyID> GetMLDSAKeyID() const { return std::nullopt; }
+
     /** Get the size of the scriptPubKey for this descriptor. */
     virtual std::optional<int64_t> ScriptSize() const = 0;
 

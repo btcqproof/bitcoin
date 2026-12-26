@@ -859,7 +859,53 @@ DescriptorScriptPubKeyMan::DescriptorScriptPubKeyMan(WalletStorage& storage, con
     if (!keys.empty() && !ckeys.empty()) {
         throw std::runtime_error("Wallet contains both unencrypted and encrypted keys");
     }
+    // BTCQ: the encrypted key of an mldsa() descriptor is stored under its record public key
+    // (MLDSAKeyRecordPubKey), so it loads under that key's ID: index it by the descriptor's key ID.
+    // CheckDecryptionKey checks, at each unlock, that it decrypts to the key with that ID.
+    if (const auto mldsa_id{m_wallet_descriptor.descriptor->GetMLDSAKeyID()};
+        mldsa_id && m_map_crypted_keys.size() == 1 && !m_map_crypted_keys.contains(*mldsa_id)) {
+        auto entry{m_map_crypted_keys.begin()->second};
+        m_map_crypted_keys.clear();
+        m_map_crypted_keys.emplace(*mldsa_id, std::move(entry));
+    }
     Load();
+}
+
+CPubKey DescriptorScriptPubKeyMan::RecordPubKey(const CKey& key) const
+{
+    if (m_wallet_descriptor.descriptor->GetMLDSAKeyID()) return MLDSAKeyRecordPubKey(key);
+    return key.GetPubKey();
+}
+
+bool DescriptorScriptPubKeyMan::UpgradeMLDSAKeyRecord()
+{
+    LOCK(cs_desc_man);
+    const auto mldsa_id{m_wallet_descriptor.descriptor->GetMLDSAKeyID()};
+    if (!mldsa_id || !m_storage.HasEncryptionKeys() || m_storage.IsLocked()) return true;
+    const auto it{m_map_crypted_keys.find(*mldsa_id)};
+    if (it == m_map_crypted_keys.end() || it->second.first.GetID() != *mldsa_id) return true; // nothing to upgrade
+    const CPubKey old_pubkey{it->second.first};
+    CKey key;
+    std::vector<unsigned char> crypted_secret;
+    const CPubKey record_pubkey{[&] {
+        bool ok{m_storage.WithEncryptionKey([&](const CKeyingMaterial& encryption_key) {
+            if (!DecryptKey(encryption_key, it->second.second, old_pubkey, key)) return false;
+            CKeyingMaterial secret{UCharCast(key.begin()), UCharCast(key.end())};
+            return EncryptSecret(encryption_key, secret, MLDSAKeyRecordPubKey(key).GetHash(), crypted_secret);
+        })};
+        return ok ? MLDSAKeyRecordPubKey(key) : CPubKey{};
+    }()};
+    if (!record_pubkey.IsValid()) return false;
+    WalletBatch batch(m_storage.GetDatabase());
+    if (!batch.TxnBegin()) return false;
+    if (!batch.WriteCryptedDescriptorKey(GetID(), record_pubkey, crypted_secret) ||
+        !batch.EraseDescriptorKey(GetID(), old_pubkey) || !batch.TxnCommit()) {
+        batch.TxnAbort();
+        return false;
+    }
+    it->second = std::make_pair(record_pubkey, crypted_secret);
+    LogInfo("Wallet %s: removed the public key of the ML-DSA descriptor secret from the wallet file", m_storage.LogName());
+    return true;
 }
 
 std::unique_ptr<DescriptorScriptPubKeyMan> DescriptorScriptPubKeyMan::LoadFromStorage(WalletStorage& storage, const uint256& id, WalletDescriptor& descriptor, int64_t keypool_size, const KeyMap& keys, const CryptedKeyMap& ckeys)
@@ -1000,7 +1046,7 @@ bool DescriptorScriptPubKeyMan::CheckDecryptionKey(const CKeyingMaterial& master
         const CPubKey &pubkey = mi.second.first;
         const std::vector<unsigned char> &crypted_secret = mi.second.second;
         CKey key;
-        if (!DecryptKey(master_key, crypted_secret, pubkey, key)) {
+        if (!DecryptKey(master_key, crypted_secret, pubkey, key) || key.GetPubKey().GetID() != mi.first) {
             keyFail = true;
             break;
         }
@@ -1030,13 +1076,15 @@ bool DescriptorScriptPubKeyMan::Encrypt(const CKeyingMaterial& master_key, Walle
     {
         const CKey &key = key_in.second;
         CPubKey pubkey = key.GetPubKey();
+        const CPubKey record_pubkey{RecordPubKey(key)}; // BTCQ
         CKeyingMaterial secret{UCharCast(key.begin()), UCharCast(key.end())};
         std::vector<unsigned char> crypted_secret;
-        if (!EncryptSecret(master_key, secret, pubkey.GetHash(), crypted_secret)) {
+        if (!EncryptSecret(master_key, secret, record_pubkey.GetHash(), crypted_secret)) {
             return false;
         }
-        m_map_crypted_keys[pubkey.GetID()] = make_pair(pubkey, crypted_secret);
-        batch->WriteCryptedDescriptorKey(GetID(), pubkey, crypted_secret);
+        m_map_crypted_keys[pubkey.GetID()] = make_pair(record_pubkey, crypted_secret);
+        batch->WriteCryptedDescriptorKey(GetID(), record_pubkey, crypted_secret);
+        if (record_pubkey != pubkey) batch->EraseDescriptorKey(GetID(), pubkey);
     }
     m_map_keys.clear();
     return true;
@@ -1072,7 +1120,7 @@ std::map<CKeyID, CKey> DescriptorScriptPubKeyMan::GetKeys() const
             m_storage.WithEncryptionKey([&](const CKeyingMaterial& encryption_key) {
                 return DecryptKey(encryption_key, crypted_secret, pubkey, key);
             });
-            keys[pubkey.GetID()] = key;
+            keys[key_pair.first] = key;
         }
         return keys;
     }
@@ -1226,14 +1274,15 @@ bool DescriptorScriptPubKeyMan::AddDescriptorKeyWithDB(WalletBatch& batch, const
 
         std::vector<unsigned char> crypted_secret;
         CKeyingMaterial secret{UCharCast(key.begin()), UCharCast(key.end())};
+        const CPubKey record_pubkey{RecordPubKey(key)}; // BTCQ
         if (!m_storage.WithEncryptionKey([&](const CKeyingMaterial& encryption_key) {
-                return EncryptSecret(encryption_key, secret, pubkey.GetHash(), crypted_secret);
+                return EncryptSecret(encryption_key, secret, record_pubkey.GetHash(), crypted_secret);
             })) {
             return false;
         }
 
-        m_map_crypted_keys[pubkey.GetID()] = make_pair(pubkey, crypted_secret);
-        return batch.WriteCryptedDescriptorKey(GetID(), pubkey, crypted_secret);
+        m_map_crypted_keys[pubkey.GetID()] = make_pair(record_pubkey, crypted_secret);
+        return batch.WriteCryptedDescriptorKey(GetID(), record_pubkey, crypted_secret);
     } else {
         m_map_keys[pubkey.GetID()] = key;
         return batch.WriteDescriptorKey(GetID(), pubkey, key.GetPrivKey());

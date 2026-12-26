@@ -109,6 +109,7 @@ BASE_SCRIPTS = [
     'feature_btcq_launch_time.py',
     'wallet_p2qsh.py',
     'wallet_p2mldsa.py',
+    'wallet_mldsa_keyrecord.py',
     'feature_maxreorgdepth.py',
     'mining_auxpow.py',
     'mining_auxpow_selfparent.py',

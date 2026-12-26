@@ -154,7 +154,10 @@ public:
 
         ApplyDeploymentOptions(opts.dep_opts);
 
-        consensus.nMinimumChainWork = uint256{};
+        // BTCQ: total work at block 1,300 (cb4eb4191f36d405a40cd3ee9d55b16da011b72b24e78b066b4a1b6efbe9c88a).
+        // A syncing node only downloads and stores a header chain once it has at least this much
+        // work, so a peer cannot fill its memory with cheap headers. Raise it at each release.
+        consensus.nMinimumChainWork = uint256{"00000000000000000000000000000000000000000000049a0b69a5e44a4ed96f"};
         consensus.defaultAssumeValid = uint256{};
 
         /**

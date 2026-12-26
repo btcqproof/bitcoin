@@ -33,7 +33,7 @@ extern const std::string UA_NAME;
  *  ("/BTCQ:32.1.0(20261226)/"), so that peers and crawlers can see which BTCQ release each
  *  node runs (all releases share the version number 32.1.0). Set it to the release tag's date
  *  (mainnet-YYYYMMDD) when making a release; "dev" marks a build from an untagged tree. */
-inline constexpr const char* BTCQ_RELEASE{"dev"};
+inline constexpr const char* BTCQ_RELEASE{"20261226"};
 
 
 std::string FormatFullVersion();

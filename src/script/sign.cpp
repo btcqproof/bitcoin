@@ -855,7 +855,7 @@ bool ProduceSignature(const SigningProvider& provider, const BaseSignatureCreato
         witnessscript << OP_DUP << OP_HASH160 << ToByteVector(result[0]) << OP_EQUALVERIFY << OP_CHECKSIG;
         TxoutType subType;
         solved = solved && SignStep(provider, creator, witnessscript, result, subType, SigVersion::WITNESS_V0, sigdata);
-        sigdata.scriptWitness.stack = result;
+        sigdata.scriptWitness = CScriptWitness{result};
         sigdata.witness = true;
         result.clear();
     }
@@ -878,19 +878,19 @@ bool ProduceSignature(const SigningProvider& provider, const BaseSignatureCreato
         }
         result.emplace_back(witnessscript.begin(), witnessscript.end());
 
-        sigdata.scriptWitness.stack = result;
+        sigdata.scriptWitness = CScriptWitness{result};
         sigdata.witness = true;
         result.clear();
     } else if (whichType == TxoutType::WITNESS_V1_TAPROOT && !P2SH) {
         sigdata.witness = true;
         if (solved) {
-            sigdata.scriptWitness.stack = std::move(result);
+            sigdata.scriptWitness = CScriptWitness{result};
         }
         result.clear();
     } else if (whichType == TxoutType::WITNESS_V2_MLDSA && !P2SH) {
         sigdata.witness = true;
         if (solved) {
-            sigdata.scriptWitness.stack = std::move(result);
+            sigdata.scriptWitness = CScriptWitness{result};
         }
         result.clear();
     } else if (whichType == TxoutType::WITNESS_V3_QSCRIPTHASH && !P2SH) {
@@ -901,7 +901,7 @@ bool ProduceSignature(const SigningProvider& provider, const BaseSignatureCreato
         sigdata.witness = true;
     }
 
-    if (!sigdata.witness) sigdata.scriptWitness.stack.clear();
+    if (!sigdata.witness) sigdata.scriptWitness = {};
     if (P2SH) {
         result.emplace_back(subscript.begin(), subscript.end());
     }
@@ -942,7 +942,7 @@ struct Stacks
 
     Stacks() = delete;
     Stacks(const Stacks&) = delete;
-    explicit Stacks(const SignatureData& data) : witness(data.scriptWitness.stack) {
+    explicit Stacks(const SignatureData& data) : witness(data.scriptWitness.ToVectors()) {
         EvalScript(script, data.scriptSig, SCRIPT_VERIFY_STRICTENC, BaseSignatureChecker(), SigVersion::BASE);
     }
 };
@@ -1172,7 +1172,7 @@ bool SignTransaction(CMutableTransaction& mtx, const SigningProvider* keystore, 
         UpdateInput(txin, sigdata);
 
         // amount must be specified for valid segwit signature
-        if (amount == MAX_MONEY && !txin.scriptWitness.IsNull()) {
+        if (amount == MAX_MONEY && !txin.scriptWitness.empty()) {
             input_errors[i] = _("Missing amount");
             continue;
         }

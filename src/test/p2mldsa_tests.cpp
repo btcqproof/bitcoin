@@ -100,8 +100,7 @@ struct Spend {
 
     ScriptError Verify(const std::vector<Bytes>& stack, script_verify_flags flags = FLAGS) const
     {
-        CScriptWitness witness;
-        witness.stack = stack;
+        const CScriptWitness witness{stack};
         ScriptError err;
         const MutableTransactionSignatureChecker checker{&tx, 0, prevout.nValue, txdata, MissingDataBehavior::FAIL};
         const bool ok{VerifyScript(CScript(), prevout.scriptPubKey, &witness, flags, checker, &err)};
@@ -144,7 +143,7 @@ BOOST_AUTO_TEST_CASE(p2mldsa_signature_cache)
     SignatureCache cache{1 << 20};
     const auto verify{[&](const Bytes& s, bool store) {
         CMutableTransaction mtx{spend.tx};
-        mtx.vin[0].scriptWitness.stack = {s, pk};
+        mtx.vin[0].scriptWitness = CScriptWitness{std::vector<Bytes>{s, pk}};
         const CTransaction tx{mtx};
         PrecomputedTransactionData txdata;
         txdata.Init(tx, {spend.prevout});
@@ -337,13 +336,13 @@ BOOST_AUTO_TEST_CASE(mldsa_descriptor_and_signing)
     FlatSigningProvider signing{out_cache};
     desc->ExpandPrivate(3, keys, signing);
     BOOST_CHECK(SignTransaction(mtx, &signing, coins, SignOptions{SIGHASH_DEFAULT}, input_errors));
-    const auto& stack{mtx.vin[0].scriptWitness.stack};
+    const auto stack{mtx.vin[0].scriptWitness.ToVectors()};
     BOOST_REQUIRE_EQUAL(stack.size(), 2U);
     BOOST_CHECK_EQUAL(stack[0].size(), mldsa65::SIGNATURE_SIZE);
     BOOST_CHECK_EQUAL(stack[1].size(), mldsa65::PUBKEY_SIZE);
     CMutableTransaction mtx_all{unsigned_tx};
     BOOST_CHECK(SignTransaction(mtx_all, &signing, coins, SignOptions{SIGHASH_ALL}, input_errors));
-    BOOST_CHECK_EQUAL(mtx_all.vin[0].scriptWitness.stack[0].size(), mldsa65::SIGNATURE_SIZE + 1);
+    BOOST_CHECK_EQUAL(mtx_all.vin[0].scriptWitness[0].size(), mldsa65::SIGNATURE_SIZE + 1);
 
     // Outputs nobody can sign for are refused, not mistaken for P2MLDSA (regression test).
     const auto bad_bytes{ParseHex("badbadbadbad")};

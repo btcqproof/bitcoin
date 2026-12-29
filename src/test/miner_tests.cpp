@@ -937,7 +937,7 @@ BOOST_AUTO_TEST_CASE(CreateNewBlock_validity)
             txCoinbase.vout.resize(1); // Ignore the (optional) segwit commitment added by CreateNewBlock (as the hardcoded nonces don't account for this)
             // BTCQ: segwit is active from genesis, so the template's coinbase also has the witness
             // reserved value; without the commitment it would be unexpected witness data.
-            txCoinbase.vin[0].scriptWitness.SetNull();
+            txCoinbase.vin[0].scriptWitness = {};
             txCoinbase.vout[0].scriptPubKey = CScript();
             block.vtx[0] = MakeTransactionRef(txCoinbase);
             if (txFirst.size() == 0)

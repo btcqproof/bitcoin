@@ -1126,13 +1126,13 @@ RPCMethod signp2qsh()
     UniValue result(UniValue::VOBJ);
     result.pushKV("signature", HexStr(sig));
     if (!request.params[5].isNull()) {
-        CScriptWitness witness;
+        std::vector<std::vector<unsigned char>> stack;
         for (const UniValue& item : request.params[5].get_array().getValues()) {
             const std::string& s{item.get_str()};
-            witness.stack.push_back(s == "sig" ? sig : s.empty() ? std::vector<unsigned char>{} : ParseHexV(item, "witness item"));
+            stack.push_back(s == "sig" ? sig : s.empty() ? std::vector<unsigned char>{} : ParseHexV(item, "witness item"));
         }
-        witness.stack.push_back(script_bytes);
-        mtx.vin[n_in].scriptWitness = witness;
+        stack.push_back(script_bytes);
+        mtx.vin[n_in].scriptWitness = CScriptWitness{stack};
         ScriptError serror{SCRIPT_ERR_OK};
         const bool ok{VerifyScript(mtx.vin[n_in].scriptSig, txdata.m_spent_outputs[n_in].scriptPubKey, &mtx.vin[n_in].scriptWitness,
                                    STANDARD_SCRIPT_VERIFY_FLAGS, MutableTransactionSignatureChecker(&mtx, n_in, txdata.m_spent_outputs[n_in].nValue, txdata, MissingDataBehavior::FAIL), &serror)};

@@ -285,7 +285,7 @@ Result CreateRateBumpTransaction(CWallet& wallet, const Txid& txid, const CCoinC
         CMutableTransaction temp_mtx{*tx};
         for (auto& txin : temp_mtx.vin) {
             txin.scriptSig.clear();
-            txin.scriptWitness.SetNull();
+            txin.scriptWitness = {};
         }
         temp_mtx.vout = txouts;
         const int64_t maxTxSize{CalculateMaximumSignedTxSize(CTransaction(temp_mtx), &wallet, &new_coin_control).vsize};
@@ -333,8 +333,9 @@ bool SignTransaction(CWallet& wallet, CMutableTransaction& mtx) {
     LOCK(wallet.cs_wallet);
 
     if (wallet.IsWalletFlagSet(WALLET_FLAG_EXTERNAL_SIGNER)) {
-        // Make a blank psbt
-        PartiallySignedTransaction psbtx(mtx);
+        // Make a blank PSBT, this means that users will need to have an
+        // external signer software that supports BIP-0370.
+        PartiallySignedTransaction psbtx(mtx, /*version=*/2);
 
         // First fill transaction with our data without signing,
         // so external signers are not asked to sign more than once.

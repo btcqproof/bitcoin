@@ -147,8 +147,8 @@ enum class script_verify_flag_name : uint8_t {
     // Making unknown public key versions (in BIP 342 scripts) non-standard
     SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_PUBKEYTYPE,
 
-    // BTCQ: ML-DSA-65 key spends of witness v2 32-byte programs (P2MLDSA)
-    //
+    // BTCQ: ML-DSA-65 key spends of witness v2 32-byte programs (P2MLDSA) and script spends of
+    // witness v3 32-byte programs (P2QSH)
     SCRIPT_VERIFY_MLDSA,
 
     // Constants to point to the highest flag in use. Add new flags above this line.

@@ -151,6 +151,7 @@ target_json_data_sources(test_bitcoin
   data/blockfilters.json
   data/key_io_invalid.json
   data/key_io_valid.json
+  data/mldsa65_nist.json
   data/script_tests.json
   data/sighash.json
   data/siphash.json

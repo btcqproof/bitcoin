@@ -142,8 +142,10 @@ public:
     uint32_t nTime{0};
     uint32_t nBits{0};
     uint32_t nNonce{0};
-    //! BTCQ: merged-mining proof of a merge-mined block (stored in the block index, so headers
-    //! can be served and checked without reading the block)
+    //! BTCQ: merged-mining proof of a merge-mined block. It is stored in the block index database, so
+    //! headers can be served and checked without reading the block, and it is kept in memory only until
+    //! the entry is written there (miners can make it several KB, so keeping every one in memory would
+    //! grow without bound). Use BlockManager::GetBlockHeader for a header with its proof.
     std::shared_ptr<CAuxPow> auxpow;
 
     //! (memory only) Sequential id assigned to distinguish order in which blocks are received.
@@ -186,6 +188,7 @@ public:
         return ret;
     }
 
+    //! The header, with the merged-mining proof only if it is still in memory (see auxpow).
     CBlockHeader GetBlockHeader() const
     {
         CBlockHeader block;
@@ -365,7 +368,7 @@ public:
         // BTCQ: merged-mining proof
         if (obj.nVersion & CBlockHeader::VERSION_AUXPOW) {
             SER_READ(obj, obj.auxpow = std::make_shared<CAuxPow>());
-            if (!obj.auxpow) throw std::ios_base::failure("AuxPoW flag set without AuxPoW data");
+            if (!obj.auxpow) throw std::ios_base::failure("AuxPoW flag set without AuxPoW data"); // also when writing
             READWRITE(*obj.auxpow);
         } else {
             SER_READ(obj, obj.auxpow.reset());

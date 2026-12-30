@@ -261,7 +261,7 @@ static bool rest_headers(const std::any& context,
     case RESTResponseFormat::BINARY: {
         DataStream ssHeader{};
         for (const CBlockIndex *pindex : headers) {
-            ssHeader << pindex->GetBlockHeader();
+            ssHeader << WITH_LOCK(cs_main, return chainman.m_blockman.GetBlockHeader(*pindex));
         }
 
         // Do not cache because chain extensions and reorgs can affect the response.
@@ -274,7 +274,7 @@ static bool rest_headers(const std::any& context,
     case RESTResponseFormat::HEX: {
         DataStream ssHeader{};
         for (const CBlockIndex *pindex : headers) {
-            ssHeader << pindex->GetBlockHeader();
+            ssHeader << WITH_LOCK(cs_main, return chainman.m_blockman.GetBlockHeader(*pindex));
         }
 
         std::string strHex = HexStr(ssHeader) + "\n";

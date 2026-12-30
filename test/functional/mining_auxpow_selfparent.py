@@ -12,7 +12,7 @@ import struct
 from test_framework.blocktools import create_block, create_coinbase
 from test_framework.messages import COutPoint, CTransaction, CTxIn, CTxOut, hash256, ser_compact_size, uint256_from_compact
 from test_framework.test_framework import BitcoinTestFramework
-from test_framework.util import assert_equal
+from test_framework.util import assert_equal, assert_raises_rpc_error
 
 MM_HEADER = b"\xfa\xbemm"
 
@@ -66,6 +66,39 @@ class AuxpowSelfParentTest(BitcoinTestFramework):
         assert_equal(node.submitauxblock(ha, auxpow), True)
         assert_equal(node.submitblock(p.serialize().hex()), "bad-cb-auxpow-commitment")
         assert_equal(node.getbestblockhash(), ha)
+        # P's proof of work was spent on A: P is refused as a header too, and not counted as work.
+        assert_raises_rpc_error(-25, "bad-cb-auxpow-commitment", node.submitheader, header.hex())
+        assert p.hash_hex not in [t["hash"] for t in node.getchaintips()]
+
+        self.log.info("A block whose header was accepted first is marked invalid once an AuxPoW proves its coinbase")
+        aux3 = node.createauxblock(addr)
+        h3 = aux3["hash"]
+        # Q: a sibling of A3 (same parent) whose coinbase commits to A3's hash.
+        cbq = create_coinbase(aux3["height"], script_pubkey=spk)
+        cbq.vin[0].scriptSig = bytes(cbq.vin[0].scriptSig) + MM_HEADER + bytes.fromhex(h3) + struct.pack("<II", 1, 0)
+        q = create_block(int(aux3["previousblockhash"], 16), cbq, ntime=node.getblockheader(node.getbestblockhash())["time"] + 1, height=aux3["height"])
+        q.hashMerkleRoot = q.calc_merkle_root()
+        q.solve()
+        node.submitheader(q.serialize()[:80].hex())
+        assert_equal({t["hash"]: t["status"] for t in node.getchaintips()}[q.hash_hex], "headers-only")
+        auxpow_q = (cbq.serialize_without_witness() + b"\x00" * 32 + ser_compact_size(0) + struct.pack("<i", 0)
+                    + ser_compact_size(0) + struct.pack("<i", 0) + q.serialize()[:80]).hex()
+        assert_equal(node.submitauxblock(h3, auxpow_q), True)
+        assert_equal(node.getbestblockhash(), h3)
+        assert_equal({t["hash"]: t["status"] for t in node.getchaintips()}[q.hash_hex], "invalid")
+        assert_equal(node.submitblock(q.serialize().hex()), "duplicate-invalid")
+        h = aux3["height"]
+
+        self.log.info("A block refused for its commitment is marked invalid, not downloaded again")
+        p2_aux = node.createauxblock(addr)
+        cb2 = create_coinbase(p2_aux["height"], script_pubkey=spk)
+        cb2.vin[0].scriptSig = bytes(cb2.vin[0].scriptSig) + MM_HEADER + bytes(32) + struct.pack("<II", 1, 0)
+        p2 = create_block(int(p2_aux["previousblockhash"], 16), cb2, ntime=node.getblockheader(node.getbestblockhash())["time"] + 1, height=p2_aux["height"])
+        p2.hashMerkleRoot = p2.calc_merkle_root()
+        p2.solve()
+        assert_equal(node.submitblock(p2.serialize().hex()), "bad-cb-auxpow-commitment")
+        assert_equal({t["hash"]: t["status"] for t in node.getchaintips()}[p2.hash_hex], "invalid")
+        assert_equal(node.submitblock(p2.serialize().hex()), "duplicate-invalid")
 
         self.log.info("AuxPoW proofs without the merged-mining header (legacy format) are refused")
         aux2 = node.createauxblock(addr)

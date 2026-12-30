@@ -102,6 +102,13 @@ void BlockTreeDB::WriteBatchSync(const std::vector<std::pair<int, const CBlockFi
     WriteBatch(batch, true);
 }
 
+std::shared_ptr<CAuxPow> BlockTreeDB::ReadAuxPow(const uint256& hash)
+{
+    CDiskBlockIndex diskindex;
+    if (!Read(std::make_pair(DB_BLOCK_INDEX, hash), diskindex)) return nullptr;
+    return diskindex.auxpow;
+}
+
 void BlockTreeDB::WriteFlag(const std::string& name, bool fValue)
 {
     Write(std::make_pair(DB_FLAG, name), fValue ? uint8_t{'1'} : uint8_t{'0'});
@@ -150,6 +157,8 @@ bool BlockTreeDB::LoadBlockIndexGuts(const Consensus::Params& consensusParams, s
                     LogError("%s: CheckProofOfWork failed: %s\n", __func__, pindexNew->ToString());
                     return false;
                 }
+                // BTCQ: the proof stays in the database (BlockManager::GetBlockHeader reads it back)
+                pindexNew->auxpow.reset();
 
                 pcursor->Next();
             } else {
@@ -537,13 +546,40 @@ void BlockManager::WriteBlockIndexDB()
         m_dirty_fileinfo.erase(it++);
     }
     std::vector<const CBlockIndex*> vBlocks;
+    std::vector<CBlockIndex*> written;
     vBlocks.reserve(m_dirty_blockindex.size());
+    written.reserve(m_dirty_blockindex.size());
     for (std::set<CBlockIndex*>::iterator it = m_dirty_blockindex.begin(); it != m_dirty_blockindex.end();) {
-        vBlocks.push_back(*it);
+        CBlockIndex* pindex{*it};
+        // BTCQ: an entry written before keeps its merged-mining proof only in the database; read it
+        // back so that rewriting the entry (for a status change) does not lose it.
+        if ((pindex->nVersion & CBlockHeader::VERSION_AUXPOW) && !pindex->auxpow) {
+            pindex->auxpow = m_block_tree_db->ReadAuxPow(pindex->GetBlockHash());
+            if (!pindex->auxpow) {
+                throw std::runtime_error(strprintf("%s: AuxPoW of block %s missing from the block index database", __func__, pindex->GetBlockHash().ToString()));
+            }
+        }
+        vBlocks.push_back(pindex);
+        written.push_back(pindex);
         m_dirty_blockindex.erase(it++);
     }
     int max_blockfile{this->MaxBlockfileNum()};
     m_block_tree_db->WriteBatchSync(vFiles, max_blockfile, vBlocks);
+    // BTCQ: the proofs are in the database now; drop them from memory.
+    for (CBlockIndex* pindex : written) pindex->auxpow.reset();
+}
+
+CBlockHeader BlockManager::GetBlockHeader(const CBlockIndex& index) const
+{
+    AssertLockHeld(::cs_main);
+    CBlockHeader header{index.GetBlockHeader()};
+    if (header.IsAuxpow() && !header.auxpow) {
+        header.auxpow = m_block_tree_db->ReadAuxPow(index.GetBlockHash());
+        if (!header.auxpow) {
+            throw std::runtime_error(strprintf("%s: AuxPoW of block %s missing from the block index database", __func__, index.GetBlockHash().ToString()));
+        }
+    }
+    return header;
 }
 
 bool BlockManager::LoadBlockIndexDB(const std::optional<uint256>& snapshot_blockhash)

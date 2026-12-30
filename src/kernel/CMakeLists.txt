@@ -80,6 +80,7 @@ add_library(bitcoinkernel
   ../versionbits.cpp
   $<TARGET_OBJECTS:bitcoin_clientversion>
   $<TARGET_OBJECTS:bitcoin_crypto>
+  $<TARGET_OBJECTS:mldsa65>
   $<TARGET_OBJECTS:leveldb>
   $<TARGET_OBJECTS:crc32c>
 )

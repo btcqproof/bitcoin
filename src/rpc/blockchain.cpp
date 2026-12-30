@@ -698,7 +698,7 @@ static RPCMethod getblockheader()
     if (!fVerbose)
     {
         DataStream ssBlock{};
-        ssBlock << pblockindex->GetBlockHeader();
+        ssBlock << WITH_LOCK(cs_main, return chainman.m_blockman.GetBlockHeader(*pblockindex));
         std::string strHex = HexStr(ssBlock);
         return strHex;
     }

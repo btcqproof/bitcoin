@@ -1017,6 +1017,12 @@ private:
 protected:
     CBlockIndex* m_best_invalid GUARDED_BY(::cs_main){nullptr};
 
+    /** BTCQ: hashes of BTCQ blocks that an accepted AuxPoW proves invalid. An AuxPoW whose parent block
+     *  builds on a block we know has a BTCQ block as its parent, and that parent's coinbase (proven by
+     *  the AuxPoW) commits to a merged-mining root, which consensus forbids (bad-cb-auxpow-commitment).
+     *  Such headers are refused, so that one proof of work is not counted twice in the header chain. */
+    std::set<uint256> m_invalid_auxpow_parents GUARDED_BY(::cs_main);
+
 public:
     using Options = kernel::ChainstateManagerOpts;
 

@@ -669,6 +669,7 @@ int btck_script_pubkey_verify(const btck_ScriptPubkey* script_pubkey,
                               const btck_ScriptVerificationFlags flags,
                               btck_ScriptVerifyStatus* status)
 {
+    static_assert(btck_ScriptVerificationFlags_MLDSA == script_verify_flags{SCRIPT_VERIFY_MLDSA}.as_int(), "BTCQ: kernel MLDSA flag must match the interpreter");
     // Assert that all specified flags are part of the interface before continuing
     assert((flags & ~btck_ScriptVerificationFlags_ALL) == 0);
 
@@ -682,7 +683,8 @@ int btck_script_pubkey_verify(const btck_ScriptPubkey* script_pubkey,
 
     const PrecomputedTransactionData& txdata{precomputed_txdata ? btck_PrecomputedTransactionData::get(precomputed_txdata) : PrecomputedTransactionData(tx)};
 
-    if (flags & btck_ScriptVerificationFlags_TAPROOT && txdata.m_spent_outputs.empty()) {
+    // BTCQ: P2MLDSA and P2QSH signatures commit to all spent outputs, like taproot's.
+    if (flags & (btck_ScriptVerificationFlags_TAPROOT | btck_ScriptVerificationFlags_MLDSA) && txdata.m_spent_outputs.empty()) {
         if (status) *status = btck_ScriptVerifyStatus_ERROR_SPENT_OUTPUTS_REQUIRED;
         return 0;
     }

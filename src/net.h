@@ -62,15 +62,18 @@ inline constexpr std::chrono::minutes TIMEOUT_INTERVAL{20};
 inline constexpr auto FEELER_INTERVAL = 2min;
 /** Run the extra block-relay-only connection loop once every 5 minutes. **/
 inline constexpr auto EXTRA_BLOCK_RELAY_ONLY_PEER_INTERVAL = 5min;
-/** Maximum length of incoming protocol messages (no message over 4 MB is currently acceptable). */
+/** Maximum length of incoming protocol messages (BTCQ: 16 MB, so that a 16 MB block fits in one message). */
 inline constexpr unsigned int MAX_PROTOCOL_MESSAGE_LENGTH = 16 * 1000 * 1000;
 static_assert(MAX_PROTOCOL_MESSAGE_LENGTH >= MAX_BLOCK_SERIALIZED_SIZE, "a block must fit in one message");
 /** BTCQ: maximum length of any other message (Bitcoin Core's limit before BTCQ raised it for 16 MB blocks). */
 inline constexpr unsigned int MAX_SMALL_MESSAGE_LENGTH = 4 * 1000 * 1000;
 /** BTCQ: the largest message of this type a peer may send. Only messages that carry a block,
  * a transaction or headers (each header may carry an AuxPoW of up to 7,500 bytes) can need the
- * full MAX_PROTOCOL_MESSAGE_LENGTH; every other message type is held to 4 MB, so a peer cannot
- * make a node buffer 16 MB per connection with, for example, an oversized addr or inv. */
+ * full MAX_PROTOCOL_MESSAGE_LENGTH; every other message type is held to 4 MB. This keeps oversized
+ * addr, inv and other messages from being deserialized, but it does not bound buffering: a peer
+ * can still send 16 MB labelled as a block or tx, and with the v2 transport the type is only known
+ * once a packet has been received and decrypted (until the first message, v2 packets are held to
+ * 4 MB). So a peer can still make a node buffer up to 16 MB, as with Bitcoin Core's 4 MB limit. */
 unsigned int MaxMessageLength(std::string_view msg_type);
 /** Maximum length of the user agent string in `version` message */
 inline constexpr unsigned int MAX_SUBVERSION_LENGTH = 256;
@@ -606,6 +609,10 @@ private:
     /** In {VERSION, APP}, the decrypted packet length, if m_recv_buffer.size() >=
      *  BIP324Cipher::LENGTH_LEN. Unspecified otherwise. */
     uint32_t m_recv_len GUARDED_BY(m_recv_mutex) {0};
+    /** BTCQ: whether an application message has been received. Until then (in the handshake and for
+     *  the version message) packets are held to MAX_SMALL_MESSAGE_LENGTH, as the message type, which
+     *  decides the limit, is only known once a packet has been received in full and decrypted. */
+    bool m_recv_app_msg_seen GUARDED_BY(m_recv_mutex) {false};
     /** Receive buffer; meaning is determined by m_recv_state. */
     std::vector<uint8_t> m_recv_buffer GUARDED_BY(m_recv_mutex);
     /** AAD expected in next received packet (currently used only for garbage). */

@@ -122,7 +122,7 @@ public:
         m_chain_type = ChainType::MAIN;
         consensus.signet_blocks = false;
         consensus.signet_challenge.clear();
-        consensus.pq_only_outputs = true; // BTCQ: only P2MLDSA and OP_RETURN outputs, from block 1
+        consensus.pq_only_outputs = true; // BTCQ: only P2MLDSA, P2QSH and OP_RETURN outputs, from block 1
         consensus.nSubsidyHalvingInterval = 210000;
         // BTCQ: every soft fork Bitcoin activated over its history is active from the start.
         consensus.BIP34Height = 1;
@@ -220,7 +220,7 @@ public:
     CTestNetParams(const TestNetOptions& opts) {
         m_chain_type = ChainType::TESTNET;
         consensus.signet_blocks = false;
-        consensus.pq_only_outputs = true; // BTCQ: like mainnet, only P2MLDSA and OP_RETURN outputs
+        consensus.pq_only_outputs = true; // BTCQ: like mainnet, only P2MLDSA, P2QSH and OP_RETURN outputs
         consensus.signet_challenge.clear();
         consensus.nSubsidyHalvingInterval = 210000;
         consensus.script_flag_exceptions.emplace( // BIP16 exception
@@ -330,7 +330,7 @@ public:
     CTestNet4Params(const TestNetOptions& opts) {
         m_chain_type = ChainType::TESTNET4;
         consensus.signet_blocks = false;
-        consensus.pq_only_outputs = true; // BTCQ: like mainnet, only P2MLDSA and OP_RETURN outputs
+        consensus.pq_only_outputs = true; // BTCQ: like mainnet, only P2MLDSA, P2QSH and OP_RETURN outputs
         consensus.signet_challenge.clear();
         consensus.nSubsidyHalvingInterval = 210000;
         consensus.BIP34Height = 1;
@@ -457,7 +457,7 @@ public:
 
         m_chain_type = ChainType::SIGNET;
         consensus.signet_blocks = true;
-        consensus.pq_only_outputs = true; // BTCQ: like mainnet, only P2MLDSA and OP_RETURN outputs
+        consensus.pq_only_outputs = true; // BTCQ: like mainnet, only P2MLDSA, P2QSH and OP_RETURN outputs
         consensus.signet_challenge.assign(bin.begin(), bin.end());
         consensus.nSubsidyHalvingInterval = 210000;
         consensus.BIP34Height = 1;

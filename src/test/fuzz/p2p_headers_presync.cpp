@@ -99,6 +99,10 @@ void HeadersSyncSetup::SendMessage(FuzzedDataProvider& fuzzed_data_provider, CSe
     m_node.peerman->SendMessages(connection);
 }
 
+//! BTCQ: the hardest target a header may use, so that the at most ~1,700 headers (and blocks) of a run
+//! stay below the chain's minimum work (BTCQ mainnet's is far below Bitcoin's). Set in the target.
+arith_uint256 g_lower_target;
+
 CBlockHeader ConsumeHeader(FuzzedDataProvider& fuzzed_data_provider, const uint256& prev_hash, uint32_t prev_nbits)
 {
     CBlockHeader header;
@@ -115,14 +119,15 @@ CBlockHeader ConsumeHeader(FuzzedDataProvider& fuzzed_data_provider, const uint2
     if (fuzzed_data_provider.ConsumeBool()) {
         header.nBits = prev_nbits;
     } else {
-        arith_uint256 lower_target = UintToArith256(uint256{"0000000000000000000342190000000000000000000000000000000000000000"});
+        arith_uint256 lower_target = std::max(UintToArith256(uint256{"0000000000000000000342190000000000000000000000000000000000000000"}), g_lower_target);
         arith_uint256 upper_target = UintToArith256(uint256{"00000000ffff0000000000000000000000000000000000000000000000000000"});
         arith_uint256 target = ConsumeArithUInt256InRange(fuzzed_data_provider, lower_target, upper_target);
         header.nBits = target.GetCompact();
     }
     header.nTime = TicksSinceEpoch<std::chrono::seconds>(ConsumeTime(fuzzed_data_provider));
     header.hashPrevBlock = prev_hash;
-    header.nVersion = fuzzed_data_provider.ConsumeIntegral<int32_t>();
+    // BTCQ: no AuxPoW bit, since these headers carry no AuxPoW (they could not be serialized).
+    header.nVersion = fuzzed_data_provider.ConsumeIntegral<int32_t>() & ~CBlockHeader::VERSION_AUXPOW;
     return header;
 }
 
@@ -169,6 +174,8 @@ FUZZ_TARGET(p2p_headers_presync, .init = initialize)
     ChainstateManager& chainman = *g_testing_setup->m_node.chainman;
     CBlockHeader base{chainman.GetParams().GenesisBlock()};
     const FakeNodeClock clock{base.Time()};
+    // Work of a header is about 2^256 / target: keep each below MinimumChainWork / 4096.
+    g_lower_target = (~arith_uint256{0}) / (chainman.MinimumChainWork() / 4096);
 
     LOCK(NetEventsInterface::g_msgproc_mutex);
 

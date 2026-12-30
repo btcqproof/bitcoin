@@ -1240,7 +1240,9 @@ bool V2Transport::ProcessReceivedPacketBytes() noexcept
     if (m_recv_buffer.size() == BIP324Cipher::LENGTH_LEN) {
         // Length descriptor received.
         m_recv_len = m_cipher.DecryptLength(MakeByteSpan(m_recv_buffer));
-        if (m_recv_len > MAX_CONTENTS_LEN) {
+        // BTCQ: before the first application message, no packet may exceed the small-message limit.
+        static constexpr size_t MAX_FIRST_CONTENTS_LEN{1 + CMessageHeader::MESSAGE_TYPE_SIZE + MAX_SMALL_MESSAGE_LENGTH};
+        if (m_recv_len > (m_recv_app_msg_seen ? MAX_CONTENTS_LEN : MAX_FIRST_CONTENTS_LEN)) {
             LogDebug(BCLog::NET, "V2 transport error: packet too large (%u bytes), peer=%d\n", m_recv_len, m_nodeid);
             return false;
         }
@@ -1487,6 +1489,7 @@ CNetMessage V2Transport::GetReceivedMessage(NodeClock::time_point time, bool& re
     msg.m_raw_message_size = m_recv_decode_buffer.size() + BIP324Cipher::EXPANSION;
     if (msg_type) {
         reject_message = false;
+        m_recv_app_msg_seen = true;
         msg.m_type = std::move(*msg_type);
         msg.m_time = time;
         msg.m_message_size = contents.size();

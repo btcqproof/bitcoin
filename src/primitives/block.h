@@ -101,7 +101,7 @@ public:
         READWRITE(obj.nVersion, obj.hashPrevBlock, obj.hashMerkleRoot, obj.nTime, obj.nBits, obj.nNonce);
         if (obj.nVersion & VERSION_AUXPOW) {
             SER_READ(obj, obj.auxpow = std::make_shared<CAuxPow>());
-            if (!obj.auxpow) throw std::ios_base::failure("AuxPoW flag set without AuxPoW data");
+            if (!obj.auxpow) throw std::ios_base::failure("AuxPoW flag set without AuxPoW data"); // also when writing
             READWRITE(*obj.auxpow);
         } else {
             SER_READ(obj, obj.auxpow.reset());

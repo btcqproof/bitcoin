@@ -107,6 +107,8 @@ public:
     void ReadReindexing(bool& fReindexing);
     void WriteFlag(const std::string& name, bool fValue);
     bool ReadFlag(const std::string& name, bool& fValue);
+    //! BTCQ: read the merged-mining proof of a block index entry (nullptr if there is none)
+    std::shared_ptr<CAuxPow> ReadAuxPow(const uint256& hash);
     bool LoadBlockIndexGuts(const Consensus::Params& consensusParams, std::function<CBlockIndex*(const uint256&)> insertBlockIndex, const util::SignalInterrupt& interrupt)
         EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
 };
@@ -357,6 +359,9 @@ public:
     std::unique_ptr<BlockTreeDB> m_block_tree_db GUARDED_BY(::cs_main);
 
     void WriteBlockIndexDB() EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
+    /** BTCQ: the header of a block index entry with its merged-mining proof, which is read from the
+     *  block index database once the entry has been written there (see CBlockIndex::auxpow). */
+    CBlockHeader GetBlockHeader(const CBlockIndex& index) const EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
     bool LoadBlockIndexDB(const std::optional<uint256>& snapshot_blockhash)
         EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
 

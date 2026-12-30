@@ -70,6 +70,7 @@ add_executable(fuzz
   message.cpp
   miniscript.cpp
   minisketch.cpp
+  mldsa65.cpp
   mini_miner.cpp
   muhash.cpp
   multiplication_overflow.cpp

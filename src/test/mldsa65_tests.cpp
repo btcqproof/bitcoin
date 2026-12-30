@@ -5,9 +5,13 @@
 #include <crypto/hex_base.h>
 #include <crypto/mldsa65.h>
 #include <crypto/sha256.h>
+#include <test/data/mldsa65_nist.json.h>
+#include <test/util/json.h>
 #include <test/util/random.h>
 #include <test/util/setup_common.h>
 #include <util/strencodings.h>
+
+#include <univalue.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -109,6 +113,58 @@ BOOST_AUTO_TEST_CASE(mldsa65_rejects_tampering)
     const std::vector<uint8_t> long_ctx(mldsa65::MAX_CONTEXT_SIZE + 1, 0);
     BOOST_CHECK(!mldsa65::Sign(sig, msg, long_ctx, sk, rnd));
     BOOST_CHECK(!mldsa65::Verify(sig, msg, long_ctx, pk));
+}
+
+BOOST_AUTO_TEST_CASE(nist_acvp_vectors)
+{
+    // NIST ACVP vectors for ML-DSA-65 (src/test/data/mldsa65_nist.json): key generation from a seed,
+    // signing with the external "pure" interface (deterministic and hedged), and verification of
+    // valid and corrupted signatures.
+    const UniValue vectors{read_json(json_tests::mldsa65_nist)};
+    BOOST_REQUIRE(vectors.isArray() && vectors.size() == 1);
+    const UniValue& v{vectors[0]};
+
+    const UniValue& keygen{v["keygen"]};
+    BOOST_REQUIRE_EQUAL(keygen.size(), 25U);
+    for (const UniValue& t : keygen.getValues()) {
+        const auto seed{ParseHex(t[0].get_str())};
+        BOOST_REQUIRE_EQUAL(seed.size(), mldsa65::SEED_SIZE);
+        std::array<uint8_t, mldsa65::PUBKEY_SIZE> pk;
+        std::array<uint8_t, mldsa65::SECKEY_SIZE> sk;
+        mldsa65::KeyGen(std::span<const uint8_t, mldsa65::SEED_SIZE>{seed.data(), mldsa65::SEED_SIZE}, pk, sk);
+        BOOST_CHECK_EQUAL(Sha256Hex(pk), t[1].get_str());
+        BOOST_CHECK_EQUAL(Sha256Hex(sk), t[2].get_str());
+    }
+
+    const UniValue& siggen{v["siggen"]};
+    BOOST_REQUIRE_EQUAL(siggen.size(), 16U);
+    for (const UniValue& t : siggen.getValues()) {
+        const auto sk{ParseHex(t[0].get_str())};
+        const auto msg{ParseHex(t[1].get_str())};
+        const auto ctx{ParseHex(t[2].get_str())};
+        const auto rnd{ParseHex(t[3].get_str())};
+        BOOST_REQUIRE_EQUAL(sk.size(), mldsa65::SECKEY_SIZE);
+        BOOST_REQUIRE_EQUAL(rnd.size(), mldsa65::RND_SIZE);
+        std::array<uint8_t, mldsa65::SIGNATURE_SIZE> sig;
+        BOOST_REQUIRE(mldsa65::Sign(sig, msg, ctx,
+                                    std::span<const uint8_t, mldsa65::SECKEY_SIZE>{sk.data(), mldsa65::SECKEY_SIZE},
+                                    std::span<const uint8_t, mldsa65::RND_SIZE>{rnd.data(), mldsa65::RND_SIZE}));
+        BOOST_CHECK_EQUAL(Sha256Hex(sig), t[4].get_str());
+    }
+
+    const UniValue& sigver{v["sigver"]};
+    BOOST_REQUIRE_EQUAL(sigver.size(), 15U);
+    int valid{0};
+    for (const UniValue& t : sigver.getValues()) {
+        const auto pk{ParseHex(t[0].get_str())};
+        const auto msg{ParseHex(t[1].get_str())};
+        const auto ctx{ParseHex(t[2].get_str())};
+        const auto sig{ParseHex(t[3].get_str())};
+        const bool expected{t[4].get_bool()};
+        BOOST_CHECK_MESSAGE(mldsa65::Verify(sig, msg, ctx, pk) == expected, t[5].get_str());
+        valid += expected;
+    }
+    BOOST_CHECK_EQUAL(valid, 3);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

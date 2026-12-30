@@ -4288,6 +4288,12 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
             return true;
         }
 
+        if (m_invalid_auxpow_parents.contains(hash)) {
+            LogDebug(BCLog::VALIDATION, "%s: block %s is the parent of an AuxPoW, so its coinbase commits to a merged-mining root\n", __func__, hash.ToString());
+            return state.Invalid(BlockValidationResult::BLOCK_CACHED_INVALID, "bad-cb-auxpow-commitment",
+                                 strprintf("block %s is the AuxPoW parent of another BTCQ block", hash.ToString()));
+        }
+
         if (!CheckBlockHeader(block, state, GetConsensus())) {
             LogDebug(BCLog::VALIDATION, "%s: Consensus::CheckBlockHeader: %s, %s\n", __func__, hash.ToString(), state.ToString());
             return false;
@@ -4318,6 +4324,23 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
 
     if (ppindex)
         *ppindex = pindex;
+
+    // BTCQ: an AuxPoW whose parent block builds on a BTCQ block we know (this one included) proves that
+    // the parent is a BTCQ block whose coinbase commits to a merged-mining root (CheckAuxPow requires the
+    // commitment and the merkle branch binds that coinbase to the parent), so the parent is invalid.
+    // Refuse it, and mark it invalid if we already have it, so its proof of work is not counted twice.
+    if (block.auxpow && m_blockman.LookupBlockIndex(block.auxpow->parentBlock.hashPrevBlock)) {
+        const uint256 parent_hash{block.auxpow->parentBlock.GetHash()};
+        if (m_invalid_auxpow_parents.insert(parent_hash).second) {
+            LogInfo("AuxPoW of block %s proves its parent block %s invalid (bad-cb-auxpow-commitment)", hash.ToString(), parent_hash.ToString());
+        }
+        CBlockIndex* parent{m_blockman.LookupBlockIndex(parent_hash)};
+        if (parent && !(parent->nStatus & BLOCK_FAILED_VALID)) {
+            BlockValidationState parent_state;
+            parent_state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-cb-auxpow-commitment", "coinbase commits to a merged-mining root");
+            ActiveChainstate().InvalidBlockFound(parent, parent_state);
+        }
+    }
 
     return true;
 }
@@ -4505,7 +4528,13 @@ bool ChainstateManager::ProcessNewBlock(const std::shared_ptr<const CBlock>& blo
         // https://lists.linuxfoundation.org/pipermail/bitcoin-dev/2019-February/016697.html.  Because CheckBlock() is
         // not very expensive, the anti-DoS benefits of caching failure (of a definitely-invalid block) are not substantial.
         bool ret = CheckBlock(*block, state, GetConsensus());
-        if (ret) {
+        // BTCQ: a coinbase that commits to a merged-mining root is part of what the block hash commits to
+        // (it is checked after the merkle root), so this failure cannot come from malleating a valid block;
+        // let AcceptBlock mark the block invalid so that it is not downloaded again.
+        if (!ret && state.GetRejectReason() == "bad-cb-auxpow-commitment") {
+            state = BlockValidationState{};
+            ret = AcceptBlock(block, state, &pindex, force_processing, nullptr, new_block, min_pow_checked);
+        } else if (ret) {
             // Store to disk
             ret = AcceptBlock(block, state, &pindex, force_processing, nullptr, new_block, min_pow_checked);
         }

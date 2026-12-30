@@ -69,6 +69,7 @@
 #include <functional>
 #include <limits>
 #include <map>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <set>
@@ -1184,10 +1185,15 @@ struct AuxMinerState {
     Mutex mutex;
     uint256 tip GUARDED_BY(mutex);
     std::map<uint256, std::shared_ptr<CBlock>> blocks GUARDED_BY(mutex);
+    //! Hashes in blocks, oldest first, so that the oldest template can be dropped at the cap.
+    std::deque<uint256> order GUARDED_BY(mutex);
     //! Last template for each coinbase script, and when it was made.
     std::map<CScript, std::pair<uint256, int64_t>> by_script GUARDED_BY(mutex);
 };
 AuxMinerState g_aux_miner;
+/** BTCQ: most templates kept for one tip (a long gap between blocks with many payout scripts would
+ *  otherwise keep every template made since the last block in memory). */
+constexpr size_t MAX_AUX_TEMPLATES{1000};
 } // namespace
 
 static RPCMethod createauxblock()
@@ -1239,6 +1245,7 @@ static RPCMethod createauxblock()
         if (g_aux_miner.tip != tip) {
             g_aux_miner.tip = tip;
             g_aux_miner.blocks.clear();
+            g_aux_miner.order.clear();
             g_aux_miner.by_script.clear();
         }
         // Reuse a recent template, so that pools polling often get a stable hash.
@@ -1261,8 +1268,15 @@ static RPCMethod createauxblock()
         block->hashMerkleRoot = BlockMerkleRoot(*block);
         LOCK(g_aux_miner.mutex);
         if (g_aux_miner.tip == tip) {
-            g_aux_miner.blocks[block->GetHash()] = block;
-            g_aux_miner.by_script[script] = {block->GetHash(), now};
+            const uint256 hash{block->GetHash()};
+            if (g_aux_miner.blocks.emplace(hash, block).second) g_aux_miner.order.push_back(hash);
+            g_aux_miner.by_script[script] = {hash, now};
+            while (g_aux_miner.order.size() > MAX_AUX_TEMPLATES) {
+                const uint256 oldest{g_aux_miner.order.front()};
+                g_aux_miner.order.pop_front();
+                g_aux_miner.blocks.erase(oldest);
+                std::erase_if(g_aux_miner.by_script, [&](const auto& entry) { return entry.second.first == oldest; });
+            }
         }
     }
 
@@ -1310,6 +1324,7 @@ static RPCMethod submitauxblock()
         if (g_aux_miner.tip != tip) {
             g_aux_miner.tip = tip;
             g_aux_miner.blocks.clear();
+            g_aux_miner.order.clear();
             g_aux_miner.by_script.clear();
         }
         auto it{g_aux_miner.blocks.find(hash)};

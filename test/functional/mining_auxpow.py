@@ -59,11 +59,19 @@ def build_auxpow(aux_hash_hex, bits, *, good_pow=True, coinbase=None):
 
 class AuxpowTest(BitcoinTestFramework):
     def set_test_params(self):
-        self.num_nodes = 2
+        self.num_nodes = 3
         self.setup_clean_chain = True
 
+    def setup_network(self):
+        # node2 stays apart until the end, to sync from node0's block index after a restart.
+        self.setup_nodes()
+        self.connect_nodes(0, 1)
+
+    def sync_all(self, nodes=None):
+        super().sync_all(nodes or self.nodes[:2])
+
     def run_test(self):
-        node0, node1 = self.nodes
+        node0, node1 = self.nodes[:2]
         addr = node0.get_deterministic_priv_key().address
         self.generatetoaddress(node0, 5, addr)
 
@@ -91,14 +99,14 @@ class AuxpowTest(BitcoinTestFramework):
         assert_equal(node0.getbestblockhash(), aux["hash"])
         header = node0.getblockheader(aux["hash"])
         assert header["version"] & 0x100
-        self.sync_blocks()
+        self.sync_blocks(self.nodes[:2])
         assert_equal(node1.getbestblockhash(), aux["hash"])
 
         self.log.info("Merge-mined and directly mined blocks mix")
         self.generatetoaddress(node1, 2, addr)
         aux2 = node1.createauxblock(addr)
         assert_equal(node1.submitauxblock(aux2["hash"], build_auxpow(aux2["hash"], int(aux2["bits"], 16))), True)
-        self.sync_blocks()
+        self.sync_blocks(self.nodes[:2])
         assert_equal(node0.getblockcount(), 9)
 
         self.log.info("A stale block is refused once the tip changed")
@@ -108,13 +116,33 @@ class AuxpowTest(BitcoinTestFramework):
 
         self.log.info("The proofs survive a restart (block index on disk) and a resync from scratch")
         best = node0.getbestblockhash()
+        header_hex = node0.getblockheader(aux["hash"], False)
+        assert len(header_hex) > 160  # 80-byte header followed by the AuxPoW
+        assert parent_coinbase(aux["hash"]).serialize_without_witness().hex() in header_hex
         self.restart_node(0, extra_args=["-checkblocks=0", "-checklevel=4"])
         assert_equal(node0.getbestblockhash(), best)
         assert_equal(node0.verifychain(4, 0), True)
+        # After a restart the proofs are only in the block index database; they are read back for headers.
+        assert_equal(node0.getblockheader(aux["hash"], False), header_hex)
+        assert_equal(node0.getblockheader(aux["hash"])["version"] & 0x100, 0x100)
+
+        self.log.info("Rewriting a block index entry (status change) keeps its proof")
+        node0.invalidateblock(aux["hash"])
+        assert_equal(node0.getblockcount(), 5)
+        node0.reconsiderblock(aux["hash"])
+        assert_equal(node0.getbestblockhash(), best)
+        self.restart_node(0, extra_args=["-checkblocks=0", "-checklevel=4"])
+        assert_equal(node0.getblockheader(aux["hash"], False), header_hex)
+
+        self.log.info("A new node syncs headers with their proofs from the restarted node")
+        self.connect_nodes(2, 0)
+        self.sync_blocks([node0, self.nodes[2]])
+        assert_equal(self.nodes[2].getblockheader(aux["hash"], False), header_hex)
+        assert_equal(self.nodes[2].getblockheader(aux2["hash"], False), node0.getblockheader(aux2["hash"], False))
         self.stop_node(1)
         self.start_node(1, extra_args=["-reindex"])
         self.connect_nodes(0, 1)
-        self.sync_blocks()
+        self.sync_blocks(self.nodes[:2])
         assert_equal(node1.getbestblockhash(), best)
 
         self.log.info("Only P2MLDSA reward addresses are accepted where outputs must be post-quantum")

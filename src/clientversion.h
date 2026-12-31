@@ -30,10 +30,10 @@ inline constexpr int CLIENT_VERSION =
 
 extern const std::string UA_NAME;
 /** BTCQ: the release this build belongs to, sent as the first user agent comment
- *  ("/BTCQ:32.1.0(20261226)/"), so that peers and crawlers can see which BTCQ release each
- *  node runs (all releases share the version number 32.1.0). Set it to the release tag's date
+ *  ("/BTCQ:32.2.0(20261231)/"), so that peers and crawlers can see which BTCQ release each
+ *  node runs (releases share the version number of the Bitcoin Core release they are based on). Set it to the release tag's date
  *  (mainnet-YYYYMMDD) when making a release; "dev" marks a build from an untagged tree. */
-inline constexpr const char* BTCQ_RELEASE{"20261226"};
+inline constexpr const char* BTCQ_RELEASE{"20261231"};
 
 
 std::string FormatFullVersion();
